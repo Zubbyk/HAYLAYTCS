@@ -1,0 +1,8 @@
+name = "hltc-faceit"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "HLTC_KV"
+id = "11c7b774930a46c8a08931bb94db79b9"

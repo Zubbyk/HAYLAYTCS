@@ -1,0 +1,382 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAYLAYTCS — машина хайлайтов из демок CS2</title>
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg"></div>
+<div class="noise"></div>
+
+<aside class="rail" aria-label="Шаги">
+  <button class="mark" id="railHome" type="button" title="На главную">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19.5 9.5H13L13 2Z" fill="currentColor"/></svg>
+  </button>
+  <button class="step on clickable" data-step="1" type="button" title="Демка"><span>01</span><small>демка</small></button>
+  <button class="step" data-step="2" type="button" title="Игроки и моменты"><span>02</span><small>игроки</small></button>
+  <button class="step" data-step="3" type="button" title="Запись"><span>03</span><small>запись</small></button>
+  <button class="step" data-step="4" type="button" title="Готово"><span>04</span><small>готово</small></button>
+  <div class="sp"></div>
+  <button class="libbtn" id="railMom" type="button" title="Все моменты (база)">
+    <span>MOM</span><b class="cnt" id="momCount" hidden>0</b>
+  </button>
+  <button class="libbtn" id="railLib" type="button" title="Библиотека">
+    <span>LIB</span><b class="cnt" id="libCount" hidden>0</b>
+  </button>
+  <button class="libbtn" id="btnSettings" type="button" title="Настройки (скорость, кодирование, файлы)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1A1.7 1.7 0 0 0 10.13 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/></svg>
+  </button>
+  <button class="libbtn quit" id="btnQuit" type="button" title="Закрыть приложение">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.8a8 8 0 1 0 11.2 0"/></svg>
+  </button>
+</aside>
+
+<div class="stage">
+  <div class="tickerbar" aria-hidden="true">
+    <span class="lk">ARENA</span>
+    <div class="tk" id="tk"></div>
+  </div>
+
+  <div class="wrap">
+
+    <!-- ================= HOME / DROP ================= -->
+    <section class="view active" id="v-home">
+      <div class="home">
+        <div class="home-copy">
+          <span class="tag rise" style="--i:0">HAYLAYTCS · машина хайлайтов</span>
+          <h1 class="rise" style="--i:1">Закинь<br><span class="l2">демку.</span><span class="out">Забери хайлайты.</span></h1>
+          <p class="rise" style="--i:2">Никаких подписок и ручного монтажа: приложение разбирает матч, показывает составы двух команд и само записывает клипы 1080p60 с POV выбранных игроков.</p>
+          <div class="stats rise" style="--i:3">
+            <span class="stat"><b>1080p60</b>HEVC / H.264 HQ</span>
+            <span class="stat"><b>CS2</b>+ HLAE</span>
+            <span class="stat"><b>POV</b>любого игрока</span>
+            <span class="stat"><b>0</b>подписок</span>
+          </div>
+          <div class="hintrow rise" style="--i:4">
+            <span><i></i>без браузера</span>
+            <span><i></i>без Python</span>
+            <span><i></i>без загрузки в облако</span>
+          </div>
+          <div class="elevwarn rise" id="elevWarn" hidden>
+            <b>Запущено от администратора</b>
+            <span>Windows блокирует перетаскивание файлов из Проводника в окно с правами администратора. Перезапусти приложение без администратора — или просто нажми на окно загрузки и выбери демку.</span>
+            <button class="btn ghost" id="elevRestart" type="button">Перезапустить без администратора</button>
+          </div>
+        </div>
+        <div class="radar-wrap rise" style="--i:2">
+          <div class="radar" aria-hidden="true"><span class="blip" style="left:62%;top:28%"></span><span class="blip" style="left:36%;top:62%"></span><span class="blip" style="left:70%;top:66%"></span></div>
+          <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Выбрать демку">
+            <div class="stripes"></div>
+            <div id="dropNormal">
+              <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
+              <b>Перетащи демку сюда</b>
+              <span>или нажми, чтобы выбрать файл</span>
+              <div class="fname">.dem · .dem.zst · .dem.gz · .dem.bz2 — файл остаётся на этом ПК</div>
+              <span class="btn skew drop-btn"><span>Загрузить демку</span></span>
+            </div>
+            <div id="dropBusy" hidden>
+              <div class="ico"></div>
+              <b>Анализирую демку…</b>
+              <span class="busy-file mono" id="busyFile"></span>
+              <div class="mbar"><i></i></div>
+              <div class="mpct" id="busyStage">Распаковываю демку…</div>
+            </div>
+            <input id="fileInput" type="file" accept=".dem,.zst,.gz,.bz2" hidden>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SETUP ================= -->
+    <section class="view" id="v-setup">
+      <div class="scorebug rise" style="--i:0">
+        <div class="sb">
+          <span class="map" id="sbMap">CS2</span><span class="sep"></span>
+          <span class="score"><s class="ct">CT</s><b class="ct" id="sbCT">0</b><span class="col">:</span><b class="t" id="sbT">0</b><s class="t">T</s></span>
+        </div>
+      </div>
+
+      <div class="teams">
+        <section class="team enemy rise" style="--i:1">
+          <div class="team-h"><span class="side">AWAY</span><h3>Противники</h3><span class="cnt" id="cntEnemy"></span></div>
+          <div class="plist" id="listEnemy"></div>
+        </section>
+        <section class="team ally rise" style="--i:2">
+          <div class="team-h"><span class="side">HOME</span><h3>Твоя команда</h3><span class="cnt" id="cntAlly"></span>
+            <div class="quick">
+              <button class="btn ghost" id="pickMe" type="button">Только я</button>
+              <button class="btn ghost" id="pickAll" type="button">Все</button>
+              <button class="btn ghost" id="pickNone" type="button">Снять</button>
+            </div>
+          </div>
+          <div class="plist" id="listAlly"></div>
+        </section>
+      </div>
+
+      <section class="panel rise" style="--i:3">
+        <div class="ph"><h2>Какие моменты резать?</h2><small>выбери игроков выше — счётчики посчитаются сами</small>
+          <div class="ph-right">
+            <button class="fswitch" id="silentToggle" type="button" aria-pressed="true" title="Тихая запись: окно CS2 уводится за экран и прячется, звук игры глушится — можно продолжать работать за ПК, пока идёт нарезка. Если выключить — CS2 будет виден на экране."><span class="sw"></span><span class="ftxt" id="silentTxt">Тихая запись: вкл</span></button>
+            <button class="fswitch" id="twopovToggle" type="button" aria-pressed="false" title="2 POV: каждый клип пишется с двух сторон — POV игрока и POV противника (жертва последнего кила; для одиночного кила — единственная жертва; для смешной смерти — убийца) — и склеивается в split-screen 1920×1080 «как это видел противник». После смерти противника его POV замирает с плашкой «УБИТ»."><span class="sw"></span><span class="ftxt" id="twopovTxt">2 POV: выкл</span></button>
+            <button class="fswitch" id="fxToggle" type="button" aria-pressed="false" title="Эффекты на килах: «Headshot!» на хедшотах, Double/Triple/Multi/Monster Kill на мультикилах и полупрозрачная вспышка на каждом убийстве. Вшивается в клип при нарезке (обычный и 2 POV)."><span class="sw"></span><span class="ftxt" id="fxTxt">Эффекты: выкл</span></button>
+            <button class="fswitch" id="killfeedToggle" type="button" aria-pressed="true" title="Кастомный киллфид: плашка с ником и значком уровня FACEIT убийцы и жертвы, оружием и иконками-модификаторами (хедшот, дым, прострел, ноускоуп) как в CS2. Штатный киллфид CS2 при этом скрывается; если выключить — останется стандартный киллфид CS2."><span class="sw"></span><span class="ftxt" id="killfeedTxt">Киллфид: вкл</span></button>
+            <button class="fswitch" id="faceitToggle" type="button" aria-pressed="true" title="Аватарки, уровень и Elo FACEIT по SteamID. Если FACEIT недоступен — берётся Steam-профиль (аватар и ник)."><span class="sw"></span><span class="ftxt" id="faceitTxt">FACEIT: аватарки и уровни</span></button>
+          </div>
+        </div>
+        <div class="cats" id="cats"></div>
+        <div class="rule">Jump-cut: пауза между килами <b>&gt; 10 с</b> → <b>4 с</b> после кила, вырезаем середину, <b>5 с</b> до следующего. ≤ 10 с — целиком. Ножевой раунд не режется.</div>
+      </section>
+
+      <details class="preview rise" style="--i:4" id="preview">
+        <summary>Показать, что попадёт в нарезку <span class="mono" id="prevCnt">0</span></summary>
+        <div class="plist-prev" id="prevList"></div>
+      </details>
+
+      <div class="dock">
+        <div class="big"><b id="dClips">0</b><small>клипов</small></div>
+        <div class="meta"><span>видео <b id="dDur">0:00</b></span><span>·</span><span>запись <b id="dEta">—</b></span><span>·</span><span>игроки <b id="dPlayers">—</b></span></div>
+        <span class="sp"></span>
+        <div class="fl"><label for="qualitySel">Качество</label><select id="qualitySel"></select></div>
+        <div class="fl f-folder"><label>Папка</label><button class="fo" id="btnOpenOut" type="button" title="Открыть папку с нарезками"><span id="outDir">E:\Highlights</span></button></div>
+        <button class="btn skew" id="btnStart" type="button" disabled><span>Выбери игроков</span></button>
+        <button class="btn ghost" id="btnAnother" type="button">← другая</button>
+      </div>
+    </section>
+
+    <!-- ================= PROGRESS ================= -->
+    <section class="view" id="v-progress">
+      <div class="prog">
+        <div class="pcard-big rise" style="--i:0" id="pcardBig">
+          <div class="live" id="liveBadge"><i></i><span id="liveText">ON AIR</span></div>
+          <div class="pbig-row">
+            <div class="pbig"><span id="pPct">0</span><small>%</small></div>
+            <div class="pstage"><span class="st" id="pStage">Подготовка</span><div class="msg" id="pMsg">Готовлю нарезку…</div><div class="sub" id="pSub"></div></div>
+            <div class="ptime mono"><span id="pTime">00:00</span></div>
+          </div>
+          <div class="segbar" id="segbar"></div>
+        </div>
+        <div class="pcols">
+          <div class="box2 rise" style="--i:1"><h4>Готовые клипы <span id="pDoneCnt">0 / 0</span></h4><div class="dlist" id="pDone"></div></div>
+          <div class="box2 rise" style="--i:2"><h4>Журнал</h4><div class="log" id="pLog"></div></div>
+        </div>
+        <div class="err-box" id="progError" hidden>
+          <span id="progErrorText"></span>
+          <button class="btn ghost" id="btnRetry" type="button">← Вернуться к настройкам</button>
+        </div>
+        <div class="pnote">CS2 пишет POV в оффлайн-режиме и в реальном времени — <b>не закрывай окно игры</b>. После записи клипы кодируются в компактный формат.</div>
+      </div>
+    </section>
+
+    <!-- ================= DONE ================= -->
+    <section class="view" id="v-done">
+      <div class="dhead">
+        <div class="dbadge">REPLAY<br>READY</div>
+        <div class="dtt"><b id="doneTitle">Готово!</b><span id="doneSub"></span></div>
+        <div class="dacts">
+          <button class="btn ghost" id="doneBack" type="button" hidden>← К игрокам</button>
+          <button class="btn ghost" id="doneFolder" type="button">Папка</button>
+          <button class="btn ghost" id="doneLibrary" type="button">В библиотеку</button>
+          <button class="btn ghost" id="doneAgain" type="button">Ещё демку</button>
+        </div>
+      </div>
+      <div class="clips" id="clipGrid"></div>
+    </section>
+
+    <!-- ================= LIBRARY ================= -->
+    <section class="view" id="v-library">
+      <div class="lhead">
+        <div><span class="tag">Библиотека</span><h1>Все матчи</h1><p id="libSub">E:\Highlights · локально</p></div>
+        <div class="lhead-acts">
+          <button class="btn ghost" id="libChangeOut" type="button">Изменить папку</button>
+          <button class="btn ghost" id="libFolder" type="button">Открыть папку</button>
+        </div>
+      </div>
+      <div class="lgrid" id="libGrid"></div>
+      <div class="empty" id="libEmpty" hidden><b>Пока пусто</b><span>Закинь первую демку на вкладке «Демка» — матч и все его моменты появятся здесь.</span></div>
+    </section>
+
+    <!-- ================= ALL MOMENTS (BASE) ================= -->
+    <section class="view" id="v-moments">
+      <div class="lhead">
+        <div><span class="tag">База моментов</span><h1>Все моменты</h1><p id="momSub">…</p></div>
+        <div class="mom-head-right">
+          <button class="btn ghost" id="momChangeOut" type="button">Изменить папку</button>
+          <button class="btn ghost" id="momFolder" type="button">Открыть папку</button>
+        </div>
+      </div>
+      <div class="mom-stats" id="momStats"></div>
+      <div class="mom-bar">
+        <div class="mom-filters" id="momFilters">
+          <button class="chipbtn on" data-mf="all" type="button">Все <b>0</b></button>
+          <button class="chipbtn" data-mf="fav" type="button">★ Избранные <b>0</b></button>
+          <button class="chipbtn" data-mf="cut" type="button">Нарезаны <b>0</b></button>
+          <button class="chipbtn" data-mf="uncut" type="button">Не нарезаны <b>0</b></button>
+        </div>
+        <div class="mom-sort">
+          <label for="momSort">Сортировка</label>
+          <select id="momSort" aria-label="Сортировка моментов">
+            <option value="name">По имени игрока (А→Я)</option>
+            <option value="score">По счёту (лучшие сверху)</option>
+            <option value="round">По раунду</option>
+          </select>
+        </div>
+        <div class="mom-search"><input id="momSearch" type="search" placeholder="Поиск: игрок, карта, тег, раунд…" autocomplete="off"></div>
+      </div>
+      <div id="momList" class="mom-list"></div>
+      <div class="empty" id="momEmpty" hidden><b>Пока пусто</b><span>Закинь демку на вкладке «Демка» — все найденные моменты появятся здесь и останутся в базе.</span></div>
+    </section>
+
+  </div>
+</div>
+
+<!-- ================= PLAYER MOMENTS MODAL ================= -->
+<div class="modal" id="momentsModal" hidden>
+  <div class="modal-back" data-close-modal="moments"></div>
+  <div class="pmodal" role="dialog" aria-modal="true" aria-label="Моменты игрока">
+    <div class="pmhead">
+      <span class="pmav" id="pmAv"></span>
+      <div class="pmwho"><b id="pmName"></b><span class="pmmeta" id="pmMeta"></span></div>
+      <button class="pmclose" id="pmClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="pmlist" id="pmList"></div>
+    <div class="pmfoot">«Нарезать» открывает настройки одного момента: 2 POV (взгляд противника), тихая запись, эффекты на килах и качество. Уже нарезанные моменты показывают «Смотреть» — клип играет сразу в приложении.</div>
+  </div>
+</div>
+
+<!-- ================= CLIP LIGHTBOX ================= -->
+<div class="modal" id="clipModal" hidden>
+  <div class="modal-back" data-close-modal="clip"></div>
+  <div class="cmodal" role="dialog" aria-modal="true" aria-label="Просмотр клипа">
+    <div class="cm-head">
+      <div><span class="kb" id="cmKind">3K</span><b id="cmTitle"></b><span id="cmSub"></span></div>
+      <button class="pmclose" id="cmClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="povbar" id="cmPovBar" hidden>
+      <span class="povlbl">POV:</span>
+      <button class="povbtn" type="button" data-pov="both"><kbd>1</kbd><span>Оба POV</span></button>
+      <button class="povbtn" type="button" data-pov="pov1"><kbd>2</kbd><span id="cmPov1Name">Игрок</span></button>
+      <button class="povbtn" type="button" data-pov="pov2"><kbd>3</kbd><span id="cmPov2Name">Противник</span></button>
+      <span class="povhint">переключение: 1 / 2 / 3</span>
+    </div>
+    <video id="cmVideo" controls playsinline preload="metadata"></video>
+    <div class="cm-foot"><button class="btn ghost" id="cmFolder" type="button">Открыть папку матча</button></div>
+  </div>
+</div>
+
+<!-- ================= FIRST RUN: OUTPUT DIR ================= -->
+<div class="modal" id="outDirModal" hidden>
+  <div class="modal-back"></div>
+  <div class="pmodal odmodal" role="dialog" aria-modal="true" aria-labelledby="odTitle">
+    <div class="pmhead">
+      <span class="pmav odico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/></svg></span>
+      <div class="pmwho"><b id="odTitle">Куда сохранять хайлайты?</b><span class="pmmeta" id="odMeta">Первый запуск · HAYLAYTCS</span></div>
+      <button class="pmclose" id="odClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="odbody">
+      <p id="odText">В этой папке будут лежать клипы, библиотека и база моментов. Можно оставить путь по умолчанию или выбрать другую папку — приложение запомнит выбор и больше не спросит.</p>
+      <div class="odpath">
+        <span class="mono" id="odPath">E:\Highlights</span>
+        <button class="btn ghost" id="odPick" type="button">Выбрать папку…</button>
+      </div>
+      <div class="odhint">Если папки нет — она создастся автоматически. Позже папку можно изменить в «Библиотеке» или во «Все моменты».</div>
+      <div class="odacts">
+        <button class="btn ghost" id="odCancel" type="button" hidden>Отмена</button>
+        <button class="btn skew" id="odSave" type="button"><span id="odSaveTxt">Сохранять сюда</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SETTINGS ================= -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-back" data-close-modal="settings"></div>
+  <div class="pmodal setmodal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="pmhead">
+      <span class="pmav odico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1A1.7 1.7 0 0 0 10.13 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/></svg></span>
+      <div class="pmwho"><b id="setTitle">Настройки</b><span class="pmmeta">Скорость, кодирование, киллфид и файлы</span></div>
+      <button class="pmclose" id="setClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="setbody">
+      <div class="setsec">Скорость и кодирование</div>
+      <div class="scrow">
+        <div class="scl"><b>Аппаратное кодирование (GPU)</b><small id="setGpuInfo">Проверяю доступные кодеки…</small></div>
+        <button class="fswitch" id="setGpu" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="setGpuTxt">GPU: выкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Совмещать кодирование с записью</b><small>Основной POV кодируется в фоне, пока CS2 записывает POV жертв. Быстрее на ~10–20 с, но кодировщик нагружает CPU во время записи — возможны просадки FPS.</small></div>
+        <button class="fswitch" id="setOverlap" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="setOverlapTxt">Совмещение: выкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Параллельные проходы CS2 (экспериментально)</b><small>До 2 запусков CS2/HLAE одновременно для POV жертв. Быстрее на мощном ПК, но выше нагрузка и риск сбоев. Если второй CS2 не поддерживается — приложение автоматически повторит запись последовательно (медленнее).</small></div>
+        <button class="fswitch" id="setParallel" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="setParallelTxt">2 CS2: выкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Щадящий режим</b><small>Понижает приоритет ffmpeg, CS2 и HLAE, чтобы ПК оставался отзывчивым во время нарезки. Скорость может быть чуть ниже.</small></div>
+        <button class="fswitch" id="setGentle" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="setGentleTxt">Щадящий: выкл</span></button>
+      </div>
+      <div class="setsec">Киллфид</div>
+      <div class="scrow">
+        <div class="scl"><b>Кастомный киллфид</b><small>Плашка в клипе: ник и уровень FACEIT убийцы и жертвы, оружие и HS-тег. Штатный киллфид CS2 на время записи скрывается. Если выключить — в клипах останется стандартный киллфид CS2.</small></div>
+        <button class="fswitch" id="setKillfeed" type="button" aria-pressed="true"><span class="sw"></span><span class="ftxt" id="setKillfeedTxt">Киллфид: вкл</span></button>
+      </div>
+      <div class="setsec">Файлы</div>
+      <div class="setinfo"><b>Временные файлы:</b> до 5 ГБ, удаляются сразу после нарезки.</div>
+      <div class="setinfo"><b>Папка сохранения:</b> <span id="setOutDir">—</span></div>
+      <div class="setsec">Что уже ускоряет всегда</div>
+      <div class="setnote">Безопасные ускорения включены всегда и не меняют качество: POV жертв записываются только на их окнах между килами (а не весь клип), а временные клипы жертв кодируются быстрым промежуточным кодеком перед финальной сборкой.</div>
+      <div class="setnote" id="setHw">GPU-кодек: проверяю…</div>
+    </div>
+    <div class="pmfoot">Настройки сохраняются сразу. При включённом GPU и ошибке аппаратного кодирования приложение автоматически повторит кодирование на CPU (x265 / x264).</div>
+  </div>
+</div>
+
+<!-- ================= SINGLE MOMENT CUT SETTINGS ================= -->
+<div class="modal" id="singleCutModal" hidden>
+  <div class="modal-back" id="scBack"></div>
+  <div class="pmodal scmodal" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+    <div class="pmhead">
+      <span class="pmav odico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.5 19 12 6 19.5v-15Z"/></svg></span>
+      <div class="pmwho"><b id="scTitle">Нарезка одного момента</b><span class="pmmeta" id="scMeta">Настройки только для этого клипа</span></div>
+      <button class="pmclose" id="scClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="scbody">
+      <div class="sccard" id="scMoment"></div>
+      <div class="scrow">
+        <div class="scl"><b>2 POV — взгляд противника</b><small id="scPovHint">Второй POV: жертва последнего кила</small></div>
+        <button class="fswitch" id="scTwoPov" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="scTwoPovTxt">2 POV: выкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Тихая запись</b><small>CS2 скрыт за экраном, звук игры приглушён — можно продолжать работать за ПК</small></div>
+        <button class="fswitch" id="scSilent" type="button" aria-pressed="true"><span class="sw"></span><span class="ftxt" id="scSilentTxt">Тихая: вкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Эффекты на килах</b><small>«Headshot!» на хедшотах, озвучка мультикилов (Double/Triple/Multi/Monster Kill) и полупрозрачная вспышка на каждом убийстве</small></div>
+        <button class="fswitch" id="scFx" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="scFxTxt">Эффекты: выкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Кастомный киллфид</b><small>Ник и уровень FACEIT убийцы и жертвы, оружие и HS-тег поверх клипа</small></div>
+        <button class="fswitch" id="scKillfeed" type="button" aria-pressed="true"><span class="sw"></span><span class="ftxt" id="scKillfeedTxt">Киллфид: вкл</span></button>
+      </div>
+      <div class="scrow">
+        <div class="scl"><b>Качество</b><small>CRF ниже и HQ — чище картинка (дольше кодирование); HEVC 10-bit — плавные градиенты; H.264 — совместимость</small></div>
+        <select id="scQuality" class="scsel" aria-label="Качество"></select>
+      </div>
+      <div class="scnote" id="scNote"></div>
+    </div>
+    <div class="scfoot">
+      <button class="btn ghost" id="scCancel" type="button">Отмена</button>
+      <button class="btn skew" id="scGo" type="button"><span id="scGoTxt">Нарезать</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status">Готово</div>
+
+<script src="app.js"></script>
+</body>
+</html>

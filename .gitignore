@@ -1,0 +1,22 @@
+# Rust / Tauri
+app/target/
+app/gen/schemas/
+# сборки
+dist/HAYLAYTCS/
+dist/*.zip
+dist/*.exe
+# python legacy
+.venv/
+work/
+out/
+tools/hlae/
+tools/ffmpeg-dl/
+tools/*.zip
+__pycache__/
+*.pyc
+*.log
+# local worker cache / credentials
+.wrangler/
+faceit-worker/.wrangler/
+*.bak
+*.bak-*

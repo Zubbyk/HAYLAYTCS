@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAYLAYTCS — машина хайлайтов из демок CS2</title>
+<link rel="icon" href="/static/favicon.ico">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M13 2 4.5 13.5H11L9.5 22 19.5 9.5H13L13 2Z" fill="#fff"/></svg></div>
+      <div><b>HAYLAYTCS</b><small>машина хайлайтов из демок</small></div>
+    </div>
+    <nav class="tabs">
+      <button class="tab on" data-view="cut" type="button">Нарезать</button>
+      <button class="tab" data-view="library" type="button">Библиотека <span class="cnt" id="libCount" hidden>0</span></button>
+    </nav>
+    <div class="top-spacer"></div>
+    <button class="ghost" id="btnQuit" type="button" title="Закрыть приложение">Выход</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ============ CUT VIEW ============ -->
+  <section id="view-cut">
+    <!-- STEP 1: drop -->
+    <div id="stepDrop" class="step">
+      <div class="eyebrow">Шаг 1 · демка</div>
+      <h1>Закинь демку — <span class="grad">остальное сделаю сам</span></h1>
+      <p class="lead">Перетащи файл матча FACEIT или выбери его на компьютере. Найду моменты, спрошу, кого записывать, и нарежу клипы в <b>1080p60</b> с чистым POV выбранных игроков.</p>
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Выбрать демку">
+        <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div>
+        <b>Перетащи демку сюда</b>
+        <span>или <u>нажми, чтобы выбрать файл</u></span>
+        <small>.dem · .dem.zst · .dem.gz · .dem.bz2 — файл остаётся на этом компьютере</small>
+        <input id="fileInput" type="file" accept=".dem,.zst,.gz,.bz2" hidden>
+      </div>
+      <div class="how">
+        <div class="how-step"><i>1</i><div><b>Кидаешь демку</b> — файл матча FACEIT или CS2</div></div>
+        <div class="how-step"><i>2</i><div><b>Выбираешь игроков и моменты</b> — себя, друзей, типы хайлайтов</div></div>
+        <div class="how-step"><i>3</i><div><b>CS2 сам пишет клипы</b> — прогресс видно, в конце готовые видео</div></div>
+      </div>
+    </div>
+
+    <!-- STEP 1b: busy (upload / analyze) -->
+    <div id="stepBusy" class="step" hidden>
+      <div class="busy-card">
+        <div class="spinner" id="busySpin"></div>
+        <b id="busyTitle">Загружаю демку…</b>
+        <div class="sub" id="busySub">Файл копируется на диск, это может занять немного времени</div>
+        <div class="bar shimmer" id="busyBarWrap"><i id="busyBar"></i></div>
+        <div class="bar-label" id="busyLabel"></div>
+      </div>
+    </div>
+
+    <!-- STEP 2: setup -->
+    <div id="stepSetup" class="step" hidden>
+      <div class="eyebrow">Шаг 2 · настройки</div>
+      <div class="setup-grid">
+        <div class="setup-main">
+          <div class="demo-card" id="demoCard"></div>
+          <section class="panel">
+            <div class="ph"><h2>Кого записывать?</h2>
+              <div class="quick">
+                <button class="mini" id="pickMe" type="button">Только я</button>
+                <button class="mini" id="pickAll" type="button">Все</button>
+                <button class="mini" id="pickNone" type="button">Снять</button>
+              </div>
+            </div>
+            <p class="hint">Отметь игроков — для каждого запишется POV с его глазами. Несколько игроков = CS2 запустится по очереди для каждого (~+15 с на игрока).</p>
+            <div class="players" id="playersGrid"></div>
+          </section>
+          <section class="panel">
+            <div class="ph"><h2>Какие моменты резать?</h2></div>
+            <div class="cats" id="catsGrid"></div>
+            <div class="rulebox">Склейка пустого времени: пауза между килами <b>больше 10 с</b> → показываю <b>4 с</b> после кила, вырезаю середину, <b>5 с</b> до следующего кила. Если пауза ≤ 10 с — идёт целиком, без склейки. Ножевой раунд в начале матча не режется.</div>
+          </section>
+          <details class="panel preview" id="previewBox">
+            <summary>Показать, что попадёт в нарезку <span class="cnt" id="previewCnt">0</span></summary>
+            <div class="preview-list" id="previewList"></div>
+          </details>
+        </div>
+        <aside class="setup-side">
+          <div class="side-card">
+            <div class="sum-big"><span id="sumClips">0</span><small>клипов</small></div>
+            <div class="sum-row"><span>Видео суммарно</span><b id="sumDur">0:00</b></div>
+            <div class="sum-row"><span>Запись займёт</span><b id="sumEta">—</b></div>
+            <div class="sum-row"><span>Игроки</span><b id="sumPlayers">—</b></div>
+            <div class="field"><label for="qualitySel">Качество</label><select id="qualitySel"></select></div>
+            <div class="field"><label>Куда сохранять</label>
+              <div class="folder"><code id="outDir">E:\Highlights</code><button class="mini" id="btnOpenOut" type="button">Открыть</button></div>
+            </div>
+            <button class="cta" id="btnStart" type="button" disabled>Нарезать</button>
+            <button class="ghost wide" id="btnReset" type="button">← Выбрать другую демку</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- STEP 3: progress -->
+    <div id="stepProgress" class="step" hidden>
+      <div class="eyebrow" id="progEyebrow">Шаг 3 · нарезка</div>
+      <div class="prog-card">
+        <div class="prog-top">
+          <div class="prog-pct mono" id="progPct">0%</div>
+          <div class="prog-stage">
+            <div class="st" id="progStage">Подготовка</div>
+            <div class="msg" id="progMsg">Готовлю нарезку…</div>
+          </div>
+          <div class="prog-time mono" id="progTime">00:00</div>
+        </div>
+        <div class="prog-bar"><i id="progBar"></i></div>
+        <div class="prog-info">
+          <div>
+            <div class="field" style="margin-top:0"><label>Готовые клипы <span id="progDoneCnt">0 / 0</span></label></div>
+            <div class="done-list" id="progDoneList"></div>
+          </div>
+          <div>
+            <div class="field" style="margin-top:0"><label>Журнал</label></div>
+            <div class="logbox" id="progLog"></div>
+          </div>
+        </div>
+        <div class="prog-note">CS2 сейчас запущен в оффлайн-режиме и пишет POV в реальном времени — не закрывай окно игры. После записи клипы кодируются в компактный формат.</div>
+        <div class="err-box" id="progError" hidden>
+          <span id="progErrorText"></span>
+          <button class="mini" id="btnRetry" type="button">← Вернуться к настройкам</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 4: done -->
+    <div id="stepDone" class="step" hidden>
+      <div class="eyebrow">Шаг 4 · готово</div>
+      <div class="done-head">
+        <div class="done-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+        <div class="done-title"><b id="doneTitle">Готово!</b><span id="doneSub"></span></div>
+      </div>
+      <div class="done-actions">
+        <a class="btn-primary" id="doneReport" target="_blank" rel="noopener">Открыть отчёт по матчу</a>
+        <button class="ghost" id="doneFolder" type="button">Открыть папку</button>
+        <button class="ghost" id="doneLibrary" type="button">В библиотеку</button>
+        <button class="ghost" id="doneAgain" type="button">Нарезать ещё демку</button>
+      </div>
+      <div class="clips-grid" id="doneClips"></div>
+    </div>
+  </section>
+
+  <!-- ============ LIBRARY VIEW ============ -->
+  <section id="view-library" hidden>
+    <div class="lib-head">
+      <div>
+        <div class="eyebrow">Библиотека</div>
+        <h1 style="margin-bottom:4px">Все нарезки</h1>
+        <div style="color:var(--mut);font-size:13.5px" id="libSub">Клипы хранятся локально в E:\Highlights</div>
+      </div>
+      <button class="ghost" id="libOpenFolder" type="button">Открыть папку</button>
+    </div>
+    <div class="lib-grid" id="libGrid"></div>
+    <div class="empty" id="libEmpty" hidden><b>Пока пусто</b>Закинь первую демку на вкладке «Нарезать» — нарезки появятся здесь.</div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <div><b>HAYLAYTCS</b> <span id="footVer"></span> · всё работает локально на этом компьютере, файлы никуда не отправляются</div>
+  <div id="footOut">Клипы: E:\Highlights</div>
+</footer>
+
+<div class="toast" id="toast">Готово</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

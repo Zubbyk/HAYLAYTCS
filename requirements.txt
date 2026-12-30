@@ -1,0 +1,4 @@
+demoparser2>=0.30
+zstandard>=0.23
+requests>=2.32
+pandas>=2.0
