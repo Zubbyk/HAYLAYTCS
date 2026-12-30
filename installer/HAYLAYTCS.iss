@@ -1,5 +1,5 @@
 #define MyAppName "HAYLAYTCS"
-#define MyAppVersion "0.15.3"
+#define MyAppVersion "0.15.4"
 #define MyAppPublisher "ANTKVASENS"
 #define MyAppExeName "HAYLAYTCS.exe"
 

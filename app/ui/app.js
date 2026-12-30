@@ -1566,13 +1566,15 @@
       const act = mg.dataset.mgAct;
       const folder = d.folder || d.slug;
       if (act === 'folder') {
+        if (!d.folder_exists) { toast('Папка матча ещё не создана — появится после первой нарезки'); return; }
         invoke('open_folder', { slug: folder }).catch(err => toast(String(err), true));
       } else if (act === 'forget') {
         if (!confirm(`Удалить матч ${String(d.map || '').toUpperCase()} (${d.demo_name || d.slug}) полностью?\n\nБудут удалены: моменты из базы, папка матча с клипами, архивная копия демки и запись в библиотеке. Дубли этой же демки тоже удалятся. Это действие нельзя отменить.`)) return;
         try {
-          await invoke('delete_demo_moments', { slug: d.slug });
+          const r = await invoke('delete_demo_moments', { slug: d.slug });
           toast('Матч удалён полностью');
           await Promise.all([loadMoments(), loadLibrary()]);
+          forgetDeletedMatchUi((r && r.deleted_slugs) || [d.slug], d.demo_name);
         } catch (err) { toast(String(err), true); }
       }
       return;
@@ -1645,6 +1647,28 @@
     }
   }
 
+  // после полного удаления матча убираем ссылки на него из текущего состояния приложения
+  function forgetDeletedMatchUi(slugs, demoName) {
+    const names = new Set((slugs || []).map(String));
+    if (demoName) names.add(String(demoName));
+    const clipSlug = S.clipInfo && S.clipInfo.slug;
+    if (clipSlug && (names.has(clipSlug) || (S.job && names.has(S.job.slug)))) {
+      try { closeClip(); } catch (e) { /* ignore */ }
+    }
+    if (S.info && (names.has(S.info.slug) || names.has(S.info.name) || names.has(S.upload && S.upload.name))) {
+      S.info = null; S.upload = null;
+    }
+    if (S.job && names.has(S.job.slug)) {
+      S.job = null; S.singleMode = false;
+      try { stopPolling(); } catch (e) { /* ignore */ }
+    }
+    if (!S.info && (S.step === 'setup' || S.step === 'busy' || S.step === 'progress' || S.step === 'done')) {
+      S.step = 'drop';
+      if (S.view === 'cut') showStep('drop');
+    }
+    updateRail();
+  }
+
   async function deleteMomentUi(demo, h) {
     const name = `${h.player} · R${h.round} · ${KIND_RU[h.kind] || h.kind}`;
     const cut = h.cut;
@@ -1656,6 +1680,11 @@
       const r = await invoke('delete_moment', { slug: demo.slug, id: h.id });
       delete S.cutIndex[h.id];
       if (cut && S.clipInfo && S.clipInfo.slug === cut.slug && S.clipInfo.file === cut.file) closeClip();
+      if (S.job && Array.isArray(S.job.results) && S.job.slug === demo.slug) {
+        S.job.results = S.job.results.filter(x => x.id !== h.id && !(cut && x.file && cut.file && String(x.file) === String(cut.file)));
+        if (!S.job.results.length) { S.job = null; S.singleMode = false; if (S.step === 'done') S.step = 'drop'; }
+        updateRail();
+      }
       await Promise.all([loadLibrary(), loadMoments()]);
       toast(r && r.deleted_clip ? 'Момент удалён · клип ' + fmtMB(Number(cut.size_mb) || 0) + ' удалён с диска' : 'Момент удалён из базы');
     } catch (err) {
@@ -1772,7 +1801,12 @@
       const delSlug = it.demoSlug || it.libSlug || it.key || key;
       const what = it.demo_name || delSlug;
       if (!confirm(`Удалить матч ${String(it.map || '').toUpperCase()} (${what}) полностью?\n\nБудут удалены: клипы и папка матча, моменты из базы, архивная копия демки и запись в библиотеке. Дубли этой же демки тоже удалятся. Это действие нельзя отменить.`)) return;
-      try { await invoke('delete_match', { slug: delSlug }); toast('Матч удалён полностью'); await Promise.all([loadLibrary(), loadMoments()]); } catch (err) { toast(String(err), true); }
+      try {
+        const r = await invoke('delete_match', { slug: delSlug });
+        toast('Матч удалён полностью');
+        await Promise.all([loadLibrary(), loadMoments()]);
+        forgetDeletedMatchUi((r && r.deleted_slugs) || [delSlug], it.demo_name);
+      } catch (err) { toast(String(err), true); }
     }
   });
 

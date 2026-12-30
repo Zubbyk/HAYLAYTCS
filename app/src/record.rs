@@ -309,7 +309,9 @@ fn build_cfg(tasks: &[Task], rec_dir: &Path, fps: i64, crf: i64, hide_killfeed: 
     ];
     let first = &tasks[0];
     let jump_to = (first.start - 20).max(0);
-    let mut init = "demo_ui_mode 0; mirv_panorama panelstyle panelId=trueview_row opacity=0; demo_timescale 1".to_string();
+    // demo_ui_mode 0 убирает панель управления демо; дополнительно прячем её через Panorama,
+    // чтобы нижняя полоса управления не могла случайно попасть в кадр
+    let mut init = "demo_ui_mode 0; mirv_panorama panelstyle panelId=trueview_row opacity=0; mirv_panorama panelstyle panelId=HudDemoController opacity=0; mirv_panorama panelstyle parentId=HudDemoController panelId=Contents opacity=0; demo_timescale 1".to_string();
     if hide_killfeed {
         // кастомный киллфид рисуется приложением в финальном ffmpeg-проходе — штатный HUD-киллфид CS2 прячем
         init.push_str("; mirv_panorama panelstyle panelId=HudDeathNotice opacity=0");
@@ -320,9 +322,9 @@ fn build_cfg(tasks: &[Task], rec_dir: &Path, fps: i64, crf: i64, hide_killfeed: 
     lines.push(format!(r#"mirv_cmd addAtTick 2 "{}""#, init));
     for (i, t) in tasks.iter().enumerate() {
         if i == 0 {
-            lines.push(format!(r#"mirv_cmd addAtTick {} "demo_timescale 1; mirv_streams record start""#, t.start));
+            lines.push(format!(r#"mirv_cmd addAtTick {} "demo_ui_mode 0; demo_timescale 1; mirv_streams record start""#, t.start));
         } else {
-            lines.push(format!(r#"mirv_cmd addAtTick {} "mirv_streams record start""#, t.start));
+            lines.push(format!(r#"mirv_cmd addAtTick {} "demo_ui_mode 0; mirv_streams record start""#, t.start));
         }
         if i + 1 < tasks.len() {
             let nxt = &tasks[i + 1];

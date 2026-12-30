@@ -325,6 +325,9 @@ pub fn purge_match(out_root: &Path, slug: &str) -> Result<PurgeStats, String> {
     if slug.is_empty() {
         return Err("Не указан матч".into());
     }
+    if slug == "demos" || slug.contains("..") || slug.contains('/') || slug.contains('\\') {
+        return Err("Некорректный идентификатор матча".into());
+    }
     if !out_root.exists() {
         return Err("Папка хайлайтов не найдена".into());
     }
@@ -390,6 +393,8 @@ pub fn purge_match(out_root: &Path, slug: &str) -> Result<PurgeStats, String> {
             lib_raw.matches.remove(&k);
         }
     }
+    // заодно вычищаем из library.json записи, чьих папок уже нет на диске
+    lib_raw.matches.retain(|k, _| out_root.join(k).exists() && !all_slugs.contains(k));
     crate::library::save_library(out_root, &lib_raw)?;
     // база моментов: убираем все связанные записи (включая дубли этой же демки)
     let mut db2 = db;
@@ -602,6 +607,8 @@ mod archive_tests {
         db.demos.insert(ghost.to_string(), test_demo(ghost, "ghost.dem.zst", "", ""));
         save(&out, &db).unwrap();
 
+        assert!(purge_match(&out, "../outside").is_err(), "path traversal must be rejected");
+        assert!(purge_match(&out, "demos").is_err(), "demos root must be rejected");
         let stats = purge_match(&out, s2).unwrap();
         assert!(stats.deleted_folders >= 2, "folders: {}", stats.deleted_folders);
         assert!(!out.join(s1).exists() && !out.join(s2).exists(), "clip folders must be removed");
