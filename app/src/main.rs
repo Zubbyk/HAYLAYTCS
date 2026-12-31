@@ -404,7 +404,18 @@ fn start_job(
                     }
                 }
                 if let Some(rest) = msg.strip_prefix("Готово: ") {
-                    j.done_clips.push(rest.to_string());
+                    let clean = rest.trim().to_string();
+                    if let Some(base) = clean.strip_suffix(" · 2 POV") {
+                        // финальная 2 POV-дуэль заменяет раннюю запись «POV готов» для того же клипа
+                        let early = format!("{} · POV готов", base);
+                        if let Some(pos) = j.done_clips.iter().position(|x| x == &early) {
+                            j.done_clips[pos] = clean;
+                        } else {
+                            j.done_clips.push(clean);
+                        }
+                    } else {
+                        j.done_clips.push(clean);
+                    }
                 }
             }
         };

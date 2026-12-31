@@ -954,8 +954,8 @@ pub fn encode_pending_sessions(
             }
             let fname = format!("{:02}_{}.mp4", rank, h.id);
             let player_folder = crate::demo::safe_folder(&h.player);
-            let rel_file = format!("{}/{}", player_folder, fname);
-            let out_file = out_dir.join(&player_folder).join(&fname);
+            let mut rel_file = format!("{}/{}", player_folder, fname);
+            let mut out_file = out_dir.join(&player_folder).join(&fname);
             if let Some(parent) = out_file.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -966,15 +966,38 @@ pub fn encode_pending_sessions(
             if ok && !pairs.is_empty() {
                 let (a, b, c) = encode_clip(&ffmpeg, &ffprobe, &pairs, &tmp_file, quality, h, effects, fast_intermediate, kf);
                 if a {
+                    // Windows: старый клип может быть ещё открыт плеером/проводником — rename поверх
+                    // занятого файла даёт Access Denied. Пробуем: rename → удалить старый и rename →
+                    // сохранить новый клип под уникальным именем (старый уберёт очистка при обновлении манифеста).
+                    let mut placed = false;
+                    let mut place_err = String::new();
                     match std::fs::rename(&tmp_file, &out_file) {
-                        Ok(_) => {
-                            ok2 = true;
-                            vdur = b;
+                        Ok(_) => placed = true,
+                        Err(e) => place_err = e.to_string(),
+                    }
+                    if !placed && out_file.exists() && std::fs::remove_file(&out_file).is_ok() {
+                        match std::fs::rename(&tmp_file, &out_file) {
+                            Ok(_) => placed = true,
+                            Err(e) => place_err = e.to_string(),
                         }
-                        Err(e) => {
-                            err = format!("Не заменить клип {}: {}", fname, e);
-                            let _ = std::fs::remove_file(&tmp_file);
+                    }
+                    if !placed {
+                        let uniq = uuid_like();
+                        let suffix = &uniq[uniq.len().saturating_sub(8)..];
+                        let alt_name = format!("{:02}_{}_v{}.mp4", rank, h.id, suffix);
+                        let alt_file = out_dir.join(&player_folder).join(&alt_name);
+                        if std::fs::rename(&tmp_file, &alt_file).is_ok() {
+                            out_file = alt_file;
+                            rel_file = format!("{}/{}", player_folder, alt_name);
+                            placed = true;
                         }
+                    }
+                    if placed {
+                        ok2 = true;
+                        vdur = b;
+                    } else {
+                        err = format!("Не заменить клип {}: {}", fname, place_err);
+                        let _ = std::fs::remove_file(&tmp_file);
                     }
                 } else {
                     err = c;

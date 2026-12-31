@@ -25,18 +25,26 @@
   const ICON_FOLDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/></svg>';
   const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l.8 12a1 1 0 0 0 1 1h7.4a1 1 0 0 0 1-1l.8-12"/></svg>';
   const ICON_EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg>';
-  // координаты POV-окон на видео 16:9 (в процентах) для кликов-подсказок «развернуть POV»
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" class="ic-play"><path d="M8 5.2v13.6L19 12 8 5.2Z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" class="ic-play"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>';
+  const ICON_REPLAY = '<svg viewBox="0 0 24 24" class="ic-line"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/></svg>';
+  const ICON_VOL = '<svg viewBox="0 0 24 24" class="ic-line"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.4 6.7a7.5 7.5 0 0 1 0 10.6"/></svg>';
+  const ICON_MUTE = '<svg viewBox="0 0 24 24" class="ic-line"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m16.4 9.6 5 4.8m0-4.8-5 4.8"/></svg>';
+  const ICON_FS = '<svg viewBox="0 0 24 24" class="ic-line ic-enter"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><svg viewBox="0 0 24 24" class="ic-line ic-exit"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></svg>';
+  // координаты POV-окон на видео 16:9 (в процентах); у E-раскладки окна не заходят на колонку VS,
+  // а скругление повторяет радиус рамки 29px (3.266% / 5.731% от размера окна)
   const POV_LAYOUTS = {
     arena_glass: {
-      pov1: { left: 0.625, top: 22.7778, width: 46.875, height: 46.8519 },
-      pov2: { left: 52.5, top: 22.7778, width: 46.875, height: 46.8519 }
+      pov1: { left: 0.625, top: 22.7778, width: 46.25, height: 46.8519, radius: '3.266% / 5.731%' },
+      pov2: { left: 53.125, top: 22.7778, width: 46.25, height: 46.8519, radius: '3.266% / 5.731%' }
     },
     legacy: {
-      pov1: { left: 0, top: 25, width: 50, height: 50 },
-      pov2: { left: 50, top: 25, width: 50, height: 50 }
+      pov1: { left: 0, top: 25, width: 50, height: 50, radius: '0' },
+      pov2: { left: 50, top: 25, width: 50, height: 50, radius: '0' }
     }
   };
   let activePovViewer = null;
+  let playerFs = null; // активный «свой» фуллскрин плеера: { stage, player }
 
   const tagRu = t => t.startsWith('CLUTCH') ? 'клатч ' + t.slice(7) : (TAG_RU[t] || t);
   const pluralWord = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many; };
@@ -97,10 +105,80 @@
     const mom = $('railMom');
     if (mom) mom.classList.toggle('on', S.view === 'moments');
     document.querySelector('.rail').classList.toggle('locked', S.step === 'busy' || !!(S.job && S.job.state === 'running'));
+    updateJobPill();
   }
 
+  // Плавающий индикатор нарезки справа снизу: виден на других вкладках, пока задача выполняется.
+  function updateJobPill(job) {
+    const pill = $('jobPill');
+    if (!pill) return;
+    const j = job || S.job;
+    const running = !!(j && j.state === 'running');
+    const show = running && !(S.view === 'cut' && S.step === 'progress');
+    pill.hidden = !show;
+    if (!show) return;
+    let frac = Math.max(0, Math.min(1, Number(j.frac) || 0));
+    if (running) frac = Math.min(frac, 0.99);
+    const pct = Math.floor(frac * 100);
+    const pctEl = $('jobPillPct'); if (pctEl) pctEl.textContent = String(pct);
+    const ring = $('jobPillRing'); if (ring) ring.style.strokeDashoffset = (100.531 * (1 - frac)).toFixed(2);
+    const bar = $('jobPillBar'); if (bar) bar.style.width = (frac * 100).toFixed(1) + '%';
+    const stageTxt = STAGE_RU[j.stage] || j.stage || 'Нарезка';
+    const doneN = (j.done_clips || []).length;
+    const stEl = $('jobPillStage');
+    if (stEl) stEl.textContent = stageTxt + (j.total_clips ? ' · ' + Math.min(doneN, j.total_clips) + '/' + j.total_clips : '');
+    const now = j.finished || Date.now() / 1000;
+    const tmEl = $('jobPillTime'); if (tmEl) tmEl.textContent = fmtClock(now - (j.started || now));
+  }
+
+  // Вход в «свой» фуллскрин плеера: stage переносится в body (чтобы не обрезался clip-path модалки),
+  // окно Tauri разворачивается на весь экран; хотспоты и зум работают внутри 16:9 канваса.
+  function enterPlayerFs(stage, player) {
+    const parent = stage.parentNode;
+    const next = stage.nextSibling;
+    if (parent) { try { parent.removeChild(stage); } catch (e) { /* ignore */ } }
+    document.body.appendChild(stage);
+    playerFs = { stage, player, parent, next };
+    stage.classList.add('player-fs');
+  }
+  function exitPlayerFsGlobal() {
+    if (!playerFs) return false;
+    const cur = playerFs;
+    playerFs = null;
+    cur.stage.classList.remove('player-fs');
+    if (cur.parent && cur.stage.parentNode !== cur.parent) {
+      const ref = cur.next && cur.next.parentNode === cur.parent ? cur.next : null;
+      try { cur.parent.insertBefore(cur.stage, ref); } catch (e) { try { cur.parent.appendChild(cur.stage); } catch (e2) { /* ignore */ } }
+    }
+    try {
+      const pr = cur.player && cur.player.setFullscreen ? cur.player.setFullscreen(false) : null;
+      if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) { /* ignore */ }
+    try { cur.stage.dispatchEvent(new Event('playerfschange')); } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  function destroyDonePlayers() {
+    const grid = $('clipGrid');
+    if (grid) grid.querySelectorAll('.pov-stage').forEach(st => {
+      if (st._player) { try { st._player.destroy(); } catch (e) { /* ignore */ } st._player = null; }
+    });
+    if (activePovViewer) { try { activePovViewer.destroy(); } catch (e) { /* ignore */ } activePovViewer = null; }
+  }
+
+  // Освободить все видеофайлы перед стартом нарезки: WebView2/плеер не должны держать старые клипы,
+  // иначе на Windows замена файла при перерезании может получить «Отказано в доступе».
+  function releaseAllMedia() {
+    destroyDonePlayers();
+    if (!$('clipModal').hidden) { try { closeClip(); } catch (e) { /* ignore */ } }
+    document.querySelectorAll('video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ } });
+    const grid = $('clipGrid'); if (grid) grid.innerHTML = '';
+    const st = $('cmStage'); if (st) { st.innerHTML = ''; st.className = 'pov-stage'; }
+    const note = $('cmPovNote'); if (note) { note.hidden = true; note.innerHTML = ''; }
+    updateJobPill();
+  }
   function showStep(step) {
-    if (step !== 'done' && activePovViewer) { try { activePovViewer.destroy(); } catch (e) { /* ignore */ } activePovViewer = null; }
+    if (step !== 'done') destroyDonePlayers();
     S.view = 'cut';
     S.step = step;
     const cur = VIEW_OF_STEP[step] || 'v-home';
@@ -218,12 +296,14 @@
       }));
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape') {
+          if (playerFs) { e.preventDefault(); exitPlayerFsGlobal(); return; }
+          if (document.fullscreenElement) return; // сначала выходим из фуллскрина (стандартное поведение)
           if (activePovViewer && activePovViewer.isOpen()) { e.preventDefault(); activePovViewer.close(); return; }
           if (!$('clipModal').hidden) closeClip();
           else if (!$('singleCutModal').hidden) closeSingleCutModal();
           else if (!$('momentsModal').hidden) closeMoments();
-          else if (!$('settingsModal').hidden) closeSettingsModal();
           else if (!$('outDirModal').hidden && S.outDirMode === 'change') closeOutDirModal();
+          else if (!$('settingsModal').hidden) closeSettingsModal();
           else if (!$('upCard').hidden) closeUpdateCard();
           return;
         }
@@ -715,96 +795,189 @@
     return l[side] || l.pov1;
   }
 
+  function pauseOtherGridVideos(self) {
+    const grid = $('clipGrid');
+    if (!grid) return;
+    grid.querySelectorAll('video').forEach(v => {
+      if (v !== self && !v.paused) { try { v.pause(); } catch (e) { /* ignore */ } }
+    });
+  }
+
   /**
-   * E · Arena Glass viewer: 2 POV-видео + клик по окну POV (как в Discord).
-   * Клик по левому/правому окну плавно разворачивает одиночный POV на весь плеер,
-   * повторный клик по видео (или Esc) возвращает оба POV с тем же временем.
-   * Работает и в лайтбоксе, и в карточках экрана «Готово».
+   * E · Arena Glass viewer: кастомный самостоятельный плеер (без нативных controls).
+   * - панель управления: играть/пауза, время, перемотка, звук, громкость, фуллскрин;
+   * - 2 POV: клик по окну POV плавно разворачивает одиночный POV на весь плеер,
+   *   повторный клик по видео (или Esc вне фуллскрина) возвращает оба POV с тем же временем;
+   * - в фуллскрине канвас 16:9 остаётся по центру, хотспоты и переключение POV работают.
    */
   function attachPovViewer(stage, cfg) {
-    const main = stage ? stage.querySelector('video') : null;
-    if (!stage || !main || !cfg || (!cfg.pov1 && !cfg.pov2)) return null;
-    stage.classList.add('has-pov');
-    const oldSpots = stage.querySelector('.pov-spots');
-    if (oldSpots) oldSpots.remove();
-    const oldZoom = stage.querySelector('.pov-zoom');
-    if (oldZoom) oldZoom.remove();
+    if (!stage) return null;
+    const canvas = stage.querySelector('.pov-canvas');
+    if (!canvas) return null;
+    const main = canvas.querySelector(':scope > video');
+    if (!main) return null;
+    const hasPov = !!(cfg && (cfg.pov1 || cfg.pov2));
+    stage.classList.toggle('has-pov', hasPov);
+    stage.querySelectorAll(':scope > .pov-ctl').forEach(el => el.remove());
+    canvas.querySelectorAll(':scope > .pov-spots, :scope > .pov-zoom').forEach(el => el.remove());
 
-    const spots = document.createElement('div');
-    spots.className = 'pov-spots';
-    ['pov1', 'pov2'].forEach(side => {
-      if (!cfg[side]) return;
-      const r = povRect(cfg.layout, side);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'pov-spot';
-      b.dataset.side = side;
-      b.style.left = r.left + '%';
-      b.style.top = r.top + '%';
-      b.style.width = r.width + '%';
-      b.style.height = r.height + '%';
-      const nm = side === 'pov1' ? (cfg.pov1Name || 'игрок') : (cfg.pov2Name || 'противник');
-      b.setAttribute('aria-label', (side === 'pov1' ? 'Развернуть POV игрока: ' : 'Развернуть POV противника: ') + nm);
-      b.title = (side === 'pov1' ? 'POV 1 · ' : 'POV 2 · ') + nm + ' — развернуть на весь экран';
-      b.innerHTML = '<span class="pov-spot-hint">' + ICON_EXPAND + '<span>Клик — развернуть POV</span></span>';
-      spots.appendChild(b);
-    });
-
-    const zoom = document.createElement('div');
-    zoom.className = 'pov-zoom';
-    zoom.innerHTML =
-      '<div class="pov-zoom-veil"></div>' +
-      '<div class="pov-zoom-tile">' +
-        '<video class="pov-zoom-video" controls playsinline preload="auto"></video>' +
-        '<div class="pov-zoom-dead"><div class="pov-zoom-dead-card">' +
-          '<span class="pov-zoom-dead-k"><i></i>POV ПРОТИВНИКА · <span class="pov-dead-sub"></span></span>' +
-          '<b>УБИТ</b><span class="pov-zoom-dead-sub">POV противника завершён</span>' +
-        '</div></div>' +
-        '<div class="pov-zoom-chip"><i></i><span class="pov-chip-txt"></span></div>' +
-        '<div class="pov-zoom-hint">' + ICON_EXPAND + '<span>Клик по видео — вернуть 2 POV</span><kbd>Esc</kbd></div>' +
-        '<div class="pov-zoom-hit" aria-hidden="true"></div>' +
-      '</div>';
-    stage.appendChild(spots);
-    stage.appendChild(zoom);
-
-    const tile = zoom.querySelector('.pov-zoom-tile');
-    const zvid = zoom.querySelector('.pov-zoom-video');
-    const chip = zoom.querySelector('.pov-chip-txt');
-    const deadSub = zoom.querySelector('.pov-dead-sub');
-    const hint = zoom.querySelector('.pov-zoom-hint');
-    const hit = zoom.querySelector('.pov-zoom-hit');
+    let spots = null, zoom = null, tile = null, zvid = null, chip = null, deadSub = null, hit = null;
     let openSide = '';
-    let hideTimer = 0, hintTimer = 0, destroyed = false;
+    let hideTimer = 0, destroyed = false, seeking = false;
 
-    const wakeHint = () => {
-      hint.classList.remove('dim');
-      clearTimeout(hintTimer);
-      hintTimer = setTimeout(() => { if (openSide) hint.classList.add('dim'); }, 3600);
-    };
     const setDead = () => {
-      const isDead = openSide === 'pov2' && cfg.deadAt > 0 && (zvid.currentTime || 0) >= cfg.deadAt - 0.04;
+      if (!zoom || !zvid) return;
+      const isDead = openSide === 'pov2' && cfg && cfg.deadAt > 0 && (zvid.currentTime || 0) >= cfg.deadAt - 0.04;
       zoom.classList.toggle('dead', isDead);
     };
-    const applySideContent = side => {
-      zoom.dataset.side = side;
-      const nm = side === 'pov1' ? (cfg.pov1Name || 'Игрок') : (cfg.pov2Name || 'Противник');
-      chip.textContent = (side === 'pov1' ? 'POV 1 · ' : 'POV 2 · ') + nm;
-      deadSub.textContent = cfg.pov2Name || 'жертва кила';
-      zoom.classList.remove('dead');
-    };
+
+    if (hasPov) {
+      spots = document.createElement('div');
+      spots.className = 'pov-spots';
+      ['pov1', 'pov2'].forEach(side => {
+        if (!cfg[side]) return;
+        const r = povRect(cfg.layout, side);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pov-spot';
+        b.dataset.side = side;
+        b.style.left = r.left + '%';
+        b.style.top = r.top + '%';
+        b.style.width = r.width + '%';
+        b.style.height = r.height + '%';
+        b.style.borderRadius = r.radius || '0';
+        const nm = side === 'pov1' ? (cfg.pov1Name || 'игрок') : (cfg.pov2Name || 'противник');
+        b.setAttribute('aria-label', (side === 'pov1' ? 'Развернуть POV игрока: ' : 'Развернуть POV противника: ') + nm);
+        b.title = (side === 'pov1' ? 'POV 1 · ' : 'POV 2 · ') + nm + ' — развернуть на весь экран';
+        b.innerHTML = '<span class="pov-spot-hint">' + ICON_EXPAND + '<span>Клик — развернуть POV</span></span>';
+        spots.appendChild(b);
+      });
+      zoom = document.createElement('div');
+      zoom.className = 'pov-zoom';
+      zoom.innerHTML =
+        '<div class="pov-zoom-veil"></div>' +
+        '<div class="pov-zoom-tile">' +
+          '<video class="pov-zoom-video" playsinline preload="auto"></video>' +
+          '<div class="pov-zoom-dead"><div class="pov-zoom-dead-card">' +
+            '<span class="pov-zoom-dead-k"><i></i>POV ПРОТИВНИКА · <span class="pov-dead-sub"></span></span>' +
+            '<b>УБИТ</b><span class="pov-zoom-dead-sub">POV противника завершён</span>' +
+          '</div></div>' +
+          '<div class="pov-zoom-chip"><i></i><span class="pov-chip-txt"></span></div>' +
+          '<div class="pov-zoom-hit" aria-hidden="true"></div>' +
+        '</div>';
+      canvas.appendChild(spots);
+      canvas.appendChild(zoom);
+      tile = zoom.querySelector('.pov-zoom-tile');
+      zvid = zoom.querySelector('.pov-zoom-video');
+      chip = zoom.querySelector('.pov-chip-txt');
+      deadSub = zoom.querySelector('.pov-dead-sub');
+      hit = zoom.querySelector('.pov-zoom-hit');
+    }
+
+    // ---- кастомная панель управления ----
+    const ctl = document.createElement('div');
+    ctl.className = 'pov-ctl';
+    ctl.innerHTML =
+      '<button type="button" class="pov-btn pov-play" aria-label="Играть" title="Играть / пауза">' + ICON_PLAY + '</button>' +
+      '<span class="pov-time">0:00 / 0:00</span>' +
+      '<input class="pov-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Позиция в клипе">' +
+      '<span class="pov-ctl-hint" hidden>' + ICON_EXPAND + '<span>Клик по видео — вернуть 2 POV</span><kbd>Esc</kbd></span>' +
+      '<button type="button" class="pov-btn pov-mute" aria-label="Выключить звук" title="Звук">' + ICON_VOL + '</button>' +
+      '<input class="pov-vol" type="range" min="0" max="100" step="1" value="100" aria-label="Громкость">' +
+      '<button type="button" class="pov-btn pov-fs" aria-label="На весь экран" title="На весь экран">' + ICON_FS + '</button>';
+    canvas.appendChild(ctl);
+    const playBtn = ctl.querySelector('.pov-play');
+    const timeEl = ctl.querySelector('.pov-time');
+    const seek = ctl.querySelector('.pov-seek');
+    const hintEl = ctl.querySelector('.pov-ctl-hint');
+    const muteBtn = ctl.querySelector('.pov-mute');
+    const vol = ctl.querySelector('.pov-vol');
+    const fsBtn = ctl.querySelector('.pov-fs');
+
+    const activeVideo = () => (openSide && zvid ? zvid : main);
+
+    function syncControls() {
+      const v = activeVideo();
+      if (!v) return;
+      const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      const cur = v.currentTime || 0;
+      playBtn.innerHTML = v.ended ? ICON_REPLAY : v.paused ? ICON_PLAY : ICON_PAUSE;
+      playBtn.setAttribute('aria-label', v.ended ? 'Повторить' : v.paused ? 'Играть' : 'Пауза');
+      timeEl.textContent = fmtClock(cur) + ' / ' + (dur ? fmtClock(dur) : '0:00');
+      if (!seeking) {
+        const p = dur ? Math.max(0, Math.min(1, cur / dur)) : 0;
+        seek.value = String(Math.round(p * 1000));
+        seek.style.setProperty('--p', (p * 100).toFixed(1) + '%');
+      }
+      const muted = v.muted || v.volume === 0;
+      muteBtn.innerHTML = muted ? ICON_MUTE : ICON_VOL;
+      muteBtn.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+      const vp = muted ? 0 : Math.round(v.volume * 100);
+      vol.value = String(vp);
+      vol.style.setProperty('--p', vp + '%');
+      hintEl.hidden = !openSide;
+      const fs = document.fullscreenElement === stage || stage.classList.contains('player-fs');
+      fsBtn.classList.toggle('is-fs', fs);
+      fsBtn.setAttribute('aria-label', fs ? 'Выйти из полноэкранного режима' : 'На весь экран');
+      fsBtn.title = fs ? 'Выйти из полноэкранного режима' : 'На весь экран';
+    }
+
+    function togglePlay() {
+      const v = activeVideo();
+      if (!v) return;
+      const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      if (v.ended || (dur && v.paused && v.currentTime >= dur - 0.06)) { try { v.currentTime = 0; } catch (e) { /* ignore */ } }
+      if (v.paused) {
+        const p = v.play();
+        if (p && p.catch) p.catch(() => {});
+      } else {
+        try { v.pause(); } catch (e) { /* ignore */ }
+      }
+      syncControls();
+    }
+
+    async function toggleFullscreen() {
+      try {
+        // выход из «своего» фуллскрина (Tauri-окно) или нативного HTML-фуллскрина
+        if (stage.classList.contains('player-fs')) { exitPlayerFsGlobal(); syncControls(); return; }
+        if (document.fullscreenElement === stage) { await document.exitFullscreen(); syncControls(); return; }
+        // основной путь в приложении: разворачиваем окно Tauri + stage поверх всего окна (клики POV работают)
+        const win = (window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow)
+          ? window.__TAURI__.window.getCurrentWindow() : null;
+        if (win && typeof win.setFullscreen === 'function') {
+          if (playerFs) exitPlayerFsGlobal();
+          enterPlayerFs(stage, win);
+          await win.setFullscreen(true);
+          syncControls();
+          return;
+        }
+        // запасной путь (браузер/мок): нативный Fullscreen API
+        if (stage.requestFullscreen) await stage.requestFullscreen();
+      } catch (e) {
+        // если Tauri-фуллскрин не сработал — возвращаем stage на место и пробуем HTML Fullscreen API
+        if (stage.classList.contains('player-fs')) {
+          exitPlayerFsGlobal();
+          try { if (stage.requestFullscreen) await stage.requestFullscreen(); } catch (e2) { /* ignore */ }
+        }
+      }
+      setTimeout(syncControls, 80);
+    }
+
     function open(side) {
-      if (openSide || destroyed) return;
+      if (!hasPov || !zoom || !zvid || openSide || destroyed) return;
       const file = cfg[side];
       if (!file) return;
       const rect = povRect(cfg.layout, side);
       const t0 = main.currentTime || 0;
       const wasPlaying = !main.paused && !main.ended;
-      const muted = main.muted, vol = main.volume, rate = main.playbackRate || 1;
+      const muted = main.muted, vlm = main.volume, rate = main.playbackRate || 1;
       openSide = side;
       activePovViewer = api;
-      applySideContent(side);
-      clearTimeout(hideTimer);
-      zoom.classList.remove('closing');
+      zoom.dataset.side = side;
+      const nm = side === 'pov1' ? (cfg.pov1Name || 'Игрок') : (cfg.pov2Name || 'Противник');
+      chip.textContent = (side === 'pov1' ? 'POV 1 · ' : 'POV 2 · ') + nm;
+      deadSub.textContent = cfg.pov2Name || 'жертва кила';
+      zoom.classList.remove('dead', 'closing');
       zoom.classList.add('open');
       tile.classList.remove('expanded');
       tile.style.transition = 'none';
@@ -818,7 +991,7 @@
       zvid.removeAttribute('src');
       try { zvid.load(); } catch (e) { /* ignore */ }
       zvid.muted = muted;
-      zvid.volume = vol;
+      zvid.volume = vlm;
       zvid.defaultPlaybackRate = rate;
       zvid.playbackRate = rate;
       const onMeta = () => {
@@ -829,6 +1002,7 @@
         } catch (e) { /* ignore */ }
         setDead();
         if (wasPlaying && openSide === side) { const p = zvid.play(); if (p && p.catch) p.catch(() => {}); }
+        syncControls();
       };
       zvid.addEventListener('loadedmetadata', onMeta);
       zvid.src = clipUrl(cfg.slug, file);
@@ -844,17 +1018,17 @@
         tile.style.height = '100%';
         tile.style.borderRadius = '0px';
       }));
-      wakeHint();
+      syncControls();
     }
+
     function close() {
-      if (!openSide) return;
+      if (!openSide || !zvid) return;
       const side = openSide;
       const t = zvid.currentTime || 0;
       const playing = !zvid.paused && !zvid.ended;
-      const muted = zvid.muted, vol = zvid.volume, rate = zvid.playbackRate || 1;
+      const muted = zvid.muted, vlm = zvid.volume, rate = zvid.playbackRate || 1;
       openSide = '';
       if (activePovViewer === api) activePovViewer = null;
-      clearTimeout(hintTimer);
       zoom.classList.remove('open', 'dead');
       zoom.classList.add('closing');
       tile.classList.remove('expanded');
@@ -870,48 +1044,118 @@
         zoom.classList.remove('closing');
         try { zvid.pause(); } catch (e) { /* ignore */ }
       }, 540);
-      // синхронизируем основной POV тем же временем и состоянием
       try {
         main.muted = muted;
-        main.volume = vol;
+        main.volume = vlm;
         main.defaultPlaybackRate = rate;
         main.playbackRate = rate;
         const d = isFinite(main.duration) && main.duration > 0 ? main.duration : t;
         main.currentTime = Math.min(t, Math.max(0, d - 0.04));
       } catch (e) { /* ignore */ }
       if (playing) { const p = main.play(); if (p && p.catch) p.catch(() => {}); }
+      syncControls();
     }
 
-    spots.addEventListener('click', e => {
-      const b = e.target.closest('.pov-spot');
-      if (!b) return;
+    // ---- события ----
+    ctl.addEventListener('click', e => e.stopPropagation());
+    ctl.addEventListener('pointerdown', e => e.stopPropagation());
+    playBtn.addEventListener('click', e => { e.preventDefault(); togglePlay(); });
+    muteBtn.addEventListener('click', e => {
       e.preventDefault();
-      open(b.dataset.side);
+      const v = activeVideo();
+      if (!v) return;
+      v.muted = !v.muted;
+      if (!v.muted && v.volume === 0) v.volume = 0.7;
+      syncControls();
     });
-    hit.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); });
-    zoom.addEventListener('pointermove', () => { if (openSide) wakeHint(); });
-    zoom.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && openSide) { e.preventDefault(); e.stopPropagation(); close(); }
+    vol.addEventListener('input', () => {
+      const v = activeVideo();
+      if (!v) return;
+      const val = Math.max(0, Math.min(1, Number(vol.value) / 100));
+      v.volume = val;
+      v.muted = val <= 0.001;
+      syncControls();
     });
-    zvid.addEventListener('timeupdate', setDead);
-    zvid.addEventListener('seeked', setDead);
+    seek.addEventListener('pointerdown', () => { seeking = true; });
+    const applySeek = () => {
+      const v = activeVideo();
+      if (!v) return;
+      const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      if (!dur) return;
+      const k = Number(seek.value) / 1000;
+      const t = k * dur;
+      try { v.currentTime = t; } catch (e) { /* ignore */ }
+      seek.style.setProperty('--p', (k * 100).toFixed(1) + '%');
+      timeEl.textContent = fmtClock(t) + ' / ' + fmtClock(dur);
+    };
+    seek.addEventListener('input', applySeek);
+    const endSeek = () => { if (!seeking) return; seeking = false; applySeek(); syncControls(); };
+    seek.addEventListener('change', endSeek);
+    seek.addEventListener('pointerup', endSeek);
+    seek.addEventListener('pointercancel', () => { seeking = false; syncControls(); });
+    fsBtn.addEventListener('click', e => { e.preventDefault(); toggleFullscreen(); });
+
+    const onMainClick = () => { if (!openSide) togglePlay(); };
+    main.addEventListener('click', onMainClick);
+    const wire = v => {
+      ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'seeked'].forEach(ev => {
+        v.addEventListener(ev, () => { if (v === activeVideo()) syncControls(); });
+      });
+      v.addEventListener('timeupdate', setDead);
+      v.addEventListener('seeked', setDead);
+    };
+    wire(main);
+    if (zvid) wire(zvid);
+    main.addEventListener('play', () => pauseOtherGridVideos(main));
+    if (zvid) zvid.addEventListener('play', () => pauseOtherGridVideos(zvid));
+
+    if (spots) {
+      spots.addEventListener('click', e => {
+        const b = e.target.closest('.pov-spot');
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        open(b.dataset.side);
+      });
+    }
+    if (hit) hit.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); close(); });
+    if (zoom) {
+      zoom.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && openSide && !document.fullscreenElement && !stage.classList.contains('player-fs')) {
+          e.preventDefault(); e.stopPropagation(); close();
+        }
+      });
+    }
+    const onFsChange = () => { if (openSide) hintEl.hidden = false; syncControls(); };
+    document.addEventListener('fullscreenchange', onFsChange);
+    stage.addEventListener('playerfschange', onFsChange);
 
     const api = {
-      open, close,
+      open: side => { if (hasPov) open(side); },
+      close: () => { if (openSide) close(); },
       isOpen: () => !!openSide,
       side: () => openSide,
-      main, zoom,
+      main, zoom, stage,
       destroy() {
         destroyed = true;
-        clearTimeout(hideTimer); clearTimeout(hintTimer);
+        clearTimeout(hideTimer);
         if (activePovViewer === api) activePovViewer = null;
-        try { zvid.pause(); zvid.removeAttribute('src'); zvid.load(); } catch (e) { /* ignore */ }
-        if (openSide) { try { main.pause(); } catch (e) { /* ignore */ } openSide = ''; }
-        spots.remove();
-        zoom.remove();
+        document.removeEventListener('fullscreenchange', onFsChange);
+        stage.removeEventListener('playerfschange', onFsChange);
+        if (playerFs && playerFs.stage === stage) exitPlayerFsGlobal();
+        if (document.fullscreenElement === stage) { try { document.exitFullscreen(); } catch (e) { /* ignore */ } }
+        try { main.pause(); main.removeAttribute('src'); main.load(); } catch (e) { /* ignore */ }
+        if (zvid) { try { zvid.pause(); zvid.removeAttribute('src'); zvid.load(); } catch (e) { /* ignore */ } }
+        openSide = '';
+        if (spots) spots.remove();
+        if (zoom) zoom.remove();
+        ctl.remove();
         stage.classList.remove('has-pov');
+        if (stage._player === api) stage._player = null;
       }
     };
+    stage._player = api;
+    syncControls();
     return api;
   }
 
@@ -933,16 +1177,18 @@
     $('cmSub').textContent = notes.join(' · ');
     const stage = $('cmStage');
     stage.className = 'pov-stage';
-    stage.innerHTML = '<video id="cmVideo" controls playsinline preload="metadata"></video>';
+    stage.innerHTML = '<div class="pov-canvas"><video id="cmVideo" playsinline preload="metadata"></video></div>';
+    document.querySelectorAll('#clipGrid video').forEach(x => { try { x.pause(); } catch (e) { /* ignore */ } });
     const v = $('cmVideo');
     v.src = clipUrl(slug, c.file);
-    S.clipViewer = (pd && (pd.pov1 || pd.pov2)) ? attachPovViewer(stage, {
+    const hasPov = !!(pd && (pd.pov1 || pd.pov2));
+    S.clipViewer = attachPovViewer(stage, hasPov ? {
       slug: pd.slug, pov1: pd.pov1, pov2: pd.pov2, pov1Name: pd.pov1Name, pov2Name: pd.pov2Name,
       layout: pd.layout, deadAt: pd.deadAt
-    }) : null;
+    } : null);
     const note = $('cmPovNote');
-    note.hidden = !S.clipViewer;
-    note.innerHTML = S.clipViewer ? '<b>2 POV</b> · клик по окну POV разворачивает его на весь экран, повторный клик или <b>Esc</b> возвращает оба' : '';
+    note.hidden = !hasPov;
+    note.innerHTML = hasPov ? '<b>2 POV</b> · клик по окну POV разворачивает его на весь плеер, повторный клик по видео или <b>Esc</b> возвращает оба. Кнопка <b>⛶</b> — свой плеер на весь экран, переключение POV работает и там.' : '';
     $('clipModal').hidden = false;
     syncBodyModal();
     const pr = v.play();
@@ -1112,10 +1358,11 @@
     try {
       const ids = ((S.info && S.info.meta && S.info.meta.players) || []).map(p => p.steamid);
       await ensureFaceitForCut(ids);
+      closeClip(); closeMoments(); releaseAllMedia();
       const r = await invoke('start_job', { uploadId: S.upload.id, players: [h.steamid], categories: cats, quality, highlightIds: [h.id], twoPov: !!o.twoPov, silent: !!o.silent, effects: !!o.fx, killfeed: o.killfeed !== false, faceit: faceitPayload(ids) });
-      closeClip(); closeMoments();
       S.singleMode = true;
       S.job = { state: 'running', frac: 0, stage: 'prepare', message: 'Готовлю нарезку…', log: [], done_clips: [], results: [], total_clips: r.total_clips || 1, started: Date.now() / 1000, slug: S.info.slug, quality, quality_label: q ? q.label : '', single: true };
+      S._progSeen = null;
       showStep('progress'); renderProgress(S.job); pollJob();
     } catch (e) {
       if (btn) { btn.disabled = false; btn.textContent = old || 'Нарезать'; }
@@ -1170,8 +1417,10 @@
     try {
       const ids = ((S.info && S.info.meta && S.info.meta.players) || []).map(p => p.steamid);
       await ensureFaceitForCut(ids);
+      releaseAllMedia();
       const r = await invoke('start_job', { uploadId: S.upload.id, players, categories, quality: S.quality, twoPov: S.twoPov, silent: S.silent, effects: S.fx, killfeed: S.killfeed !== false, faceit: faceitPayload(ids) });
       S.job = { state: 'running', frac: 0, stage: 'prepare', message: 'Готовлю нарезку…', log: [], done_clips: [], results: [], total_clips: r.total_clips, started: Date.now() / 1000, slug: S.info.slug, quality: S.quality, quality_label: q ? q.label : '' };
+      S._progSeen = null;
       showStep('progress'); renderProgress(S.job); pollJob();
     } catch (e) {
       $('btnStart').disabled = false;
@@ -1189,16 +1438,23 @@
         const job = await invoke('get_job');
         if (job) {
           S.job = job;
-          if (S.step === 'progress' || job.state === 'running') renderProgress(job);
+          const onProgress = S.view === 'cut' && S.step === 'progress';
+          if (onProgress || job.state === 'running') renderProgress(job);
           if (job.state === 'done') {
-            if (S.step === 'progress') renderDone(job);
+            stopPolling();
+            updateJobPill(job);
+            // если пользователь ушёл на другую вкладку — не перекидываем насильно, но готовим «Готово»
+            renderDone(job, { keepView: !onProgress });
             loadLibrary();
             loadMoments();
             return;
           }
           if (job.state === 'error') {
+            stopPolling();
+            updateJobPill(job);
             const b = $('btnStart'); if (b) b.disabled = false;
             updateRail();
+            if (!onProgress) toast('Нарезка остановилась с ошибкой — открой шаг 03, чтобы посмотреть', true);
             return;
           }
         }
@@ -1223,11 +1479,33 @@
     $('pTime').textContent = fmtClock(now - (job.started || now));
     const done = job.done_clips || [];
     $('pDoneCnt').textContent = done.length + ' / ' + (job.total_clips || 0);
-    $('pDone').innerHTML = done.length
-      ? done.map(d => `<div class="drow"><i>✓</i><span>${esc(d)}</span></div>`).join('')
-      : '<div class="drow muted"><span>Первый клип появится после записи и кодирования</span></div>';
+    // Перерисовываем списки только при изменении содержимого; анимация появления — только у новых строк
+    const jobKey = String(job.slug || '') + '|' + (job.single ? 'single' : 'bulk');
+    if (!S._progSeen || S._progSeen.key !== jobKey) S._progSeen = { key: jobKey, done: new Set(), log: new Set() };
+    const seen = S._progSeen;
+    const doneSig = done.join('\u0001');
+    if ($('pDone').dataset.sig !== doneSig) {
+      $('pDone').dataset.sig = doneSig;
+      $('pDone').innerHTML = done.length
+        ? done.map(d => {
+            const k = String(d);
+            const isNew = !seen.done.has(k);
+            seen.done.add(k);
+            return `<div class="drow${isNew ? ' new' : ''}"><i>✓</i><span>${esc(d)}</span></div>`;
+          }).join('')
+        : '<div class="drow muted"><span>Первый клип появится после записи и кодирования</span></div>';
+    }
     const log = (job.log || []).slice(-40).reverse().slice(0, 12);
-    $('pLog').innerHTML = log.map(l => `<div><b>${Number(l.t).toFixed(1)}с</b>${esc(l.msg)}</div>`).join('') || '<div>…</div>';
+    const logSig = log.map(l => `${l.t}\u0002${l.msg}`).join('\u0001');
+    if ($('pLog').dataset.sig !== logSig) {
+      $('pLog').dataset.sig = logSig;
+      $('pLog').innerHTML = log.map(l => {
+        const k = `${l.t}\u0002${l.msg}`;
+        const isNew = !seen.log.has(k);
+        seen.log.add(k);
+        return `<div${isNew ? ' class="new"' : ''}><b>${Number(l.t).toFixed(1)}с</b>${esc(l.msg)}</div>`;
+      }).join('') || '<div>…</div>';
+    }
     const live = $('liveBadge'), pc = $('pcardBig');
     live.classList.toggle('done', job.state === 'done');
     live.classList.toggle('error', job.state === 'error');
@@ -1245,6 +1523,7 @@
     } else {
       errBox.hidden = true;
     }
+    updateJobPill(job);
   }
   $('btnRetry').addEventListener('click', () => {
     if (S.job && S.job.state === 'running') { toast('Нарезка ещё идёт', true); return; }
@@ -1268,8 +1547,9 @@
     setTimeout(() => { box.innerHTML = ''; }, 3400);
   }
 
-  function renderDone(job) {
+  function renderDone(job, opts) {
     stopPolling();
+    const keepView = !!(opts && opts.keepView);
     const ok = (job.results || []).filter(r => r.status !== 'error' && r.file);
     const bad = (job.results || []).filter(r => r.status === 'error' || !r.file);
     const totalMB = ok.reduce((a, r) => a + (r.size_mb || 0), 0);
@@ -1295,7 +1575,7 @@
         if (S.info) renderSetup();
       }
     };
-    if (activePovViewer) { try { activePovViewer.destroy(); } catch (e) { /* ignore */ } activePovViewer = null; }
+    destroyDonePlayers();
     $('clipGrid').classList.toggle('single', !!S.singleMode);
     const outDir = S.status ? S.status.out_dir : '';
     $('clipGrid').innerHTML = ok.map((r, i) => {
@@ -1314,22 +1594,30 @@
         : '';
       return `<article class="clip" style="--i:${i}">` +
         `<div class="clip-media"><span class="kb${kindCls(r.kind)}">${esc(KIND_RU[r.kind] || r.kind)}</span>` +
-        `<div class="pov-stage"${stageAttrs}><video src="${esc(src)}" controls preload="metadata" playsinline></video></div></div>` +
+        `<div class="pov-stage"${stageAttrs}><div class="pov-canvas"><video src="${esc(src)}" preload="metadata" playsinline></video></div></div></div>` +
         `<div class="cm"><div class="t"><span class="who">${esc(r.player)}</span><span class="rnd">· R${r.round}</span></div>` +
         `<div class="s${warn ? ' warn' : ''}">${esc(notes.join(' · '))}${warn ? ' · длина чуть отличается' : ''}</div></div></article>`;
     }).join('') || '<div class="empty" style="grid-column:1/-1"><b>Клипы не получились</b><span>Попробуй ещё раз — проверь, что CS2 и FACEIT AC закрыты.</span></div>';
-    // подключаем клик-разворачивание POV в карточках «Готово»
-    $('clipGrid').querySelectorAll('.pov-stage[data-pov-slug]').forEach(st => {
-      const cfg = {
+    // подключаем кастомный плеер (и клик-разворачивание POV) во все карточки «Готово»
+    $('clipGrid').querySelectorAll('.pov-stage').forEach(st => {
+      const hasPov = !!st.dataset.povSlug;
+      const cfg = hasPov ? {
         slug: st.dataset.povSlug || '', pov1: st.dataset.pov1 || '', pov2: st.dataset.pov2 || '',
         pov1Name: st.dataset.pov1Name || '', pov2Name: st.dataset.pov2Name || '',
         layout: st.dataset.povLayout || 'legacy', deadAt: Number(st.dataset.povDeadAt) || 0
-      };
-      if (cfg.pov1 || cfg.pov2) attachPovViewer(st, cfg);
+      } : null;
+      attachPovViewer(st, cfg);
     });
-    showStep('done');
-    if (ok.length) burstConfetti();
-    toast('Нарезка готова: ' + plural(ok.length, 'клип', 'клипа', 'клипов'));
+    if (keepView) {
+      // нарезка завершилась, пока пользователь на другой вкладке: готовим экран «Готово», но не уводим с вкладки
+      S.step = 'done';
+      updateRail();
+      toast('Нарезка готова: ' + plural(ok.length, 'клип', 'клипа', 'клипов') + ' — открой вкладку «Готово»');
+    } else {
+      showStep('done');
+      if (ok.length) burstConfetti();
+      toast('Нарезка готова: ' + plural(ok.length, 'клип', 'клипа', 'клипов'));
+    }
   }
 
   function resetAll() {
@@ -1340,7 +1628,7 @@
     S.faceit = {}; S.faceitFor = null; S.faceitState = 'idle'; S.faceitReq++;
     S.cutIndex = {}; S.singleMode = false; S.cameFromBase = false;
     closeClip(); closeMoments();
-    if (activePovViewer) { try { activePovViewer.destroy(); } catch (e) { /* ignore */ } activePovViewer = null; }
+    destroyDonePlayers();
     applyFaceitSwitch();
     S.step = 'drop';
     $('clipGrid').innerHTML = '';
@@ -1374,8 +1662,6 @@
     setSw('setOverlap', 'setOverlapTxt', !!S.accel.overlap_encode, S.accel.overlap_encode ? 'Совмещение: вкл' : 'Совмещение: выкл');
     setSw('setParallel', 'setParallelTxt', !!S.accel.parallel_pov, S.accel.parallel_pov ? '2 CS2: вкл' : '2 CS2: выкл');
     setSw('setGentle', 'setGentleTxt', !!S.accel.low_impact, S.accel.low_impact ? 'Щадящий: вкл' : 'Щадящий: выкл');
-    const kfOn = S.killfeed !== false;
-    setSw('setKillfeed', 'setKillfeedTxt', kfOn, kfOn ? 'Киллфид: вкл' : 'Киллфид: выкл');
     $('setOutDir').textContent = (S.status && S.status.out_dir) || '—';
     const g = S.gpu || {};
     $('setHw').textContent = `GPU-кодек: ${g.label || 'не найден'}` + (gpuOk ? ` · HEVC: ${g.hevc || '—'} · H.264: ${g.h264 || '—'}` : '') + ' · лимит временных файлов: 5 ГБ';
@@ -1434,7 +1720,7 @@
     $('setOverlap').addEventListener('click', () => toggleAccel('overlap_encode'));
     $('setParallel').addEventListener('click', () => toggleAccel('parallel_pov'));
     $('setGentle').addEventListener('click', () => toggleAccel('low_impact'));
-    $('setKillfeed').addEventListener('click', toggleKillfeed);
+    $('setChangeOut').addEventListener('click', () => openOutDirModal('change'));
     renderSettings();
   }
 
@@ -1475,6 +1761,7 @@
     }
     $('outDir').textContent = dir;
     $('btnOpenOut').title = 'Открыть папку ' + dir;
+    if ($('setOutDir')) $('setOutDir').textContent = dir;
     if (S.status) renderTicker(S.status);
   }
 
@@ -2297,7 +2584,7 @@
   /* ---------------- rail / nav ---------------- */
   function onRailStep(k) {
     if (S.step === 'busy') { toast('Анализирую демку — секунду…'); return; }
-    if (S.job && S.job.state === 'running') { toast('Идёт нарезка — дождись окончания', true); return; }
+    if (S.job && S.job.state === 'running' && k !== 3) { toast('Идёт нарезка — дождись окончания', true); return; }
     if (k === 1) { resetAll(); }
     else if (k === 2) {
       if (!S.info || !S.upload) { toast('Сначала закинь демку', true); return; }
@@ -2319,6 +2606,12 @@
   $('railMom').addEventListener('click', () => {
     if (S.step === 'busy') { toast('Анализирую демку — секунду…'); return; }
     if (S.view === 'moments') showView('cut'); else showView('moments');
+  });
+  $('jobPill').addEventListener('click', () => {
+    if (!S.job) return;
+    showStep('progress');
+    renderProgress(S.job);
+    updateJobPill();
   });
   $('btnQuit').addEventListener('click', async () => {
     if (S.job && S.job.state === 'running') { toast('Идёт нарезка — сначала дождись окончания', true); return; }

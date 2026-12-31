@@ -264,7 +264,7 @@
       <button class="pmclose" id="cmClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="cm-pov-note" id="cmPovNote" hidden></div>
-    <div class="pov-stage" id="cmStage"><video id="cmVideo" controls playsinline preload="metadata"></video></div>
+    <div class="pov-stage" id="cmStage"><div class="pov-canvas"><video id="cmVideo" playsinline preload="metadata"></video></div></div>
     <div class="cm-foot"><button class="btn ghost" id="cmFolder" type="button">Открыть папку матча</button></div>
   </div>
 </div>
@@ -299,7 +299,7 @@
   <div class="pmodal setmodal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
     <div class="pmhead">
       <span class="pmav odico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9.1A1.7 1.7 0 0 0 10.13 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.05a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03Z"/></svg></span>
-      <div class="pmwho"><b id="setTitle">Настройки</b><span class="pmmeta">Скорость, кодирование, киллфид и файлы</span></div>
+      <div class="pmwho"><b id="setTitle">Настройки</b><span class="pmmeta">Скорость, кодирование и файлы</span></div>
       <button class="pmclose" id="setClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="setbody">
@@ -320,14 +320,9 @@
         <div class="scl"><b>Щадящий режим</b><small>Понижает приоритет ffmpeg, CS2 и HLAE, чтобы ПК оставался отзывчивым во время нарезки. Скорость может быть чуть ниже.</small></div>
         <button class="fswitch" id="setGentle" type="button" aria-pressed="false"><span class="sw"></span><span class="ftxt" id="setGentleTxt">Щадящий: выкл</span></button>
       </div>
-      <div class="setsec">Киллфид</div>
-      <div class="scrow">
-        <div class="scl"><b>Кастомный киллфид</b><small>Плашка в клипе: ник и уровень FACEIT убийцы и жертвы, оружие и HS-тег. Штатный киллфид CS2 на время записи скрывается. Если выключить — в клипах останется стандартный киллфид CS2.</small></div>
-        <button class="fswitch" id="setKillfeed" type="button" aria-pressed="true"><span class="sw"></span><span class="ftxt" id="setKillfeedTxt">Киллфид: вкл</span></button>
-      </div>
       <div class="setsec">Файлы</div>
       <div class="setinfo"><b>Временные файлы:</b> до 5 ГБ, удаляются сразу после нарезки.</div>
-      <div class="setinfo"><b>Папка сохранения:</b> <span id="setOutDir">—</span></div>
+      <div class="setinfo setinfo-path"><b>Папка сохранения:</b> <span id="setOutDir">—</span><button class="btn ghost" id="setChangeOut" type="button">Изменить</button></div>
       <div class="setsec">Что уже ускоряет всегда</div>
       <div class="setnote">Безопасные ускорения включены всегда и не меняют качество: POV жертв записываются только на их окнах между килами (а не весь клип), а временные клипы жертв кодируются быстрым промежуточным кодеком перед финальной сборкой.</div>
       <div class="setnote" id="setHw">GPU-кодек: проверяю…</div>
@@ -409,6 +404,19 @@
     <div class="uphint" id="upHint">Скачаю установщик с GitHub, проверю SHA-256 и тихо установлю. Приложение закроется и откроется уже новой версии.</div>
   </div>
 </div>
+
+<button class="jobpill" id="jobPill" type="button" hidden aria-label="Открыть экран нарезки" title="Открыть экран нарезки">
+  <span class="jp-ring" aria-hidden="true">
+    <svg viewBox="0 0 40 40"><circle class="jpr-bg" cx="20" cy="20" r="16"/><circle class="jpr-fg" id="jobPillRing" cx="20" cy="20" r="16"/></svg>
+    <b id="jobPillPct">0</b>
+  </span>
+  <span class="jp-body">
+    <span class="jp-top"><i class="jp-live"></i><b>ИДЁТ НАРЕЗКА</b></span>
+    <span class="jp-stage" id="jobPillStage">Подготовка</span>
+    <span class="jp-bar"><i id="jobPillBar"></i></span>
+    <span class="jp-foot"><span class="jp-time" id="jobPillTime">00:00</span><span class="jp-hint">нажми, чтобы открыть</span></span>
+  </span>
+</button>
 
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status">Готово</div>

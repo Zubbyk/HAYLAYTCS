@@ -50,7 +50,6 @@ const TL_W: f32 = 1180.0;
 const TL_H: f32 = 124.0;
 const TL_BODY_Y: i32 = 964;
 const TL_BODY_H: usize = 90;
-
 const LIME: [u8; 3] = [0xC9, 0xFF, 0x2F];
 const CYAN: [u8; 3] = [0x2B, 0xE7, 0xFF];
 const CORAL: [u8; 3] = [0xFF, 0x5C, 0x5C];
@@ -1227,7 +1226,7 @@ fn render_pips(fonts_placeholder: bool, n: usize, count: usize) -> Canvas {
     let start = PIPS_W as f32 / 2.0 - total / 2.0;
     let cy = PIPS_H as f32 / 2.0;
     for i in 0..n {
-        let cx = start + i as f32 * gap;
+        let cx = start + size * 0.5 + i as f32 * gap;
         let state = if i < count {
             if i + 1 == count { 2 } else { 1 } // active / done
         } else if i == count {
@@ -1603,10 +1602,12 @@ pub fn render_duel(main_file: &Path, opp_file: &Path, out_file: &Path, quality: 
         }
 
         // плашка «УБИТ» поверх правого POV после смерти последней жертвы
+        let mut killed_k: Option<usize> = None;
         if let Some(d) = finish {
             if d < dur - 0.02 {
                 let p = tmp.join("killed.png");
                 render_killed(&fonts, spec).save(&p)?;
+                killed_k = Some(dyns.len());
                 dyns.push(DynOverlay { path: p, x: PANEL_R_X, y: PANEL_Y, from: d, to: None });
             }
         }
@@ -1625,12 +1626,26 @@ pub fn render_duel(main_file: &Path, opp_file: &Path, out_file: &Path, quality: 
             format!("[v1][rvid]overlay={}:{}:format=auto[v2]", PANEL_R_X, PANEL_Y),
             format!("[v2][4:v]overlay={}:{}:format=auto[v3]", PANEL_L_X, PANEL_Y),
             format!("[v3][5:v]overlay={}:{}:format=auto[v4]", PANEL_R_X, PANEL_Y),
-            "[v4][6:v]overlay=0:0:format=auto[v5]".into(),
         ];
-        let mut cur = "v5".to_string();
+        // «УБИТ» накладываем ДО общего верхнего слоя: затемнение не залезает на колонку VS и карточки
+        let mut cur = "v4".to_string();
+        if let Some(kk) = killed_k {
+            let ov = &dyns[kk];
+            let en = match enable_expr(ov.from, ov.to) {
+                Some(e) => format!(":enable='{}'", e),
+                None => String::new(),
+            };
+            parts.push(format!("[v4][{}:v]overlay={}:{}:format=auto{}[vk]", 7 + kk, ov.x, ov.y, en));
+            cur = "vk".to_string();
+        }
+        parts.push(format!("[{}][6:v]overlay=0:0:format=auto[v5]", cur));
+        cur = "v5".to_string();
         for (k, ov) in dyns.iter().enumerate() {
+            if Some(k) == killed_k {
+                continue;
+            }
             let input_idx = 7 + k;
-            let out = format!("v{}", 6 + k);
+            let out = format!("vd{}", k);
             let en = match enable_expr(ov.from, ov.to) {
                 Some(e) => format!(":enable='{}'", e),
                 None => String::new(),

@@ -371,8 +371,8 @@ pub fn run_cut_job(
     let progress_main = |frac: f64, stage: &str, msg: &str| {
         if two_active {
             if let Some(rest) = msg.strip_prefix("Готово: ") {
-                // отметку «Готово» для списка готовых клипов даём после склейки дуэли
-                progress(0.03 + main_span * frac, stage, &format!("Клип записан: {}", rest));
+                // основной POV готов: сразу показываем клип в «Готовых клипах» (позже заменится на «· 2 POV»)
+                progress(0.03 + main_span * frac, stage, &format!("Готово: {} · POV готов", rest));
                 return;
             }
         }
@@ -594,7 +594,7 @@ pub fn run_cut_job(
                             progress(
                                 0.88 + 0.05 * (done_duels as f64 / duel_total).min(1.0),
                                 "encode",
-                                &format!("Готово: {} · {} · раунд {} · 2 POV", kru, h.player, h.round),
+                                &format!("Готово: {} · {} · раунд {} · 2 POV", h.kind, h.player, h.round),
                             );
                         }
                         Err(e) => {

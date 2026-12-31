@@ -5,6 +5,7 @@ app/gen/schemas/
 dist/HAYLAYTCS/
 dist/*.zip
 dist/*.exe
+dist/SHA256SUMS*.txt
 # python legacy
 .venv/
 work/
