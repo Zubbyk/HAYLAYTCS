@@ -1881,6 +1881,10 @@ mod pov_sequence_tests {
             last_death: Some(5.1),
             clutch: 0,
             duration: 6.0,
+            score_ct: 13,
+            score_t: 8,
+            rounds: 21,
+            extra_chip: "HS".into(),
         };
         let d2 = make_duel(&main, &right, &duel, "h264", &spec).expect("make_duel");
         assert!(duel.exists() && duel.metadata().unwrap().len() > 3000);
@@ -1970,6 +1974,10 @@ mod quality_preset_tests {
             last_death: Some(1.9),
             clutch: 0,
             duration: 2.0,
+            score_ct: 7,
+            score_t: 13,
+            rounds: 20,
+            extra_chip: "HS".into(),
         };
         let duel = dir.join("duel.mp4");
         make_duel(&main, &right, &duel, "hevc20_10", &spec).expect("duel 10bit");

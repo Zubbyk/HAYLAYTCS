@@ -3,9 +3,10 @@
 //! Раскладка повторяет выбранный концепт E из `HAYLAYTCS-2pov-demos`:
 //! размытый геймплей на фоне, шапка `HAYLAYTCS ARENA`, стеклянные карточки игроков
 //! над окнами (HUD не перекрывается), два POV-окна 900×506 в светящихся рамках,
-//! компактная колонка `VS` с ромбами убийств и нижний стеклянный таймлайн.
+//! компактная колонка `VS` с ромбами убийств и нижняя панель A · Match Scorebar
+//! (карта, счёт матча, число раундов и чипы клипа).
 //!
-//! Все слои (фон, рамки, карточки, колонка, таймлайн, «УБИТ») рисуются в Rust
+//! Все слои (фон, рамки, карточки, колонка, панель, «УБИТ») рисуются в Rust
 //! (ab_glyph + PNG) и накладываются ffmpeg; видео POV маскируются скруглённой маской.
 
 use std::collections::HashMap;
@@ -44,12 +45,12 @@ const PIPS_Y: i32 = 488;
 const PIPS_W: usize = 116;
 const PIPS_H: usize = 32;
 
-const TL_X: i32 = 370;
-const TL_Y: i32 = 916;
-const TL_W: f32 = 1180.0;
-const TL_H: f32 = 124.0;
-const TL_BODY_Y: i32 = 964;
-const TL_BODY_H: usize = 90;
+// A · Match Scorebar: нижняя панель 1080×84 по центру (bottom 36 px, как в демо)
+const SB_W: f32 = 1080.0;
+const SB_H: f32 = 84.0;
+const SB_X: i32 = 420;
+const SB_Y: i32 = 960;
+const SB_CUT: f32 = 16.0;
 const LIME: [u8; 3] = [0xC9, 0xFF, 0x2F];
 const CYAN: [u8; 3] = [0x2B, 0xE7, 0xFF];
 const CORAL: [u8; 3] = [0xFF, 0x5C, 0x5C];
@@ -95,6 +96,13 @@ pub struct DuelSpec {
     pub last_death: Option<f64>,
     pub clutch: i64,
     pub duration: f64,
+    /// Счёт матча (для панели A · Match Scorebar).
+    pub score_ct: i64,
+    pub score_t: i64,
+    /// Сколько всего раундов было в матче.
+    pub rounds: i64,
+    /// Третий чип панели: `CLUTCH 1v3`, `HS + WB`, `SMOKE` и т.п.
+    pub extra_chip: String,
 }
 
 impl DuelSpec {
@@ -111,34 +119,6 @@ impl DuelSpec {
         }
     }
 
-    fn timeline_pill(&self) -> String {
-        let tag = self.tag();
-        if self.clutch > 0 {
-            if tag == "CLUTCH" {
-                format!("CLUTCH 1v{}", self.clutch)
-            } else {
-                format!("{} · CLUTCH 1v{}", tag, self.clutch)
-            }
-        } else if tag == "FUNNY" {
-            "СМЕРТЬ · 2 POV".to_string()
-        } else if tag == "DEFUSE" {
-            "ДЕФЬЮЗ · 2 POV".to_string()
-        } else {
-            format!("{} · 2 POV", tag)
-        }
-    }
-
-    fn timeline_count_label(&self) -> String {
-        if self.kind.eq_ignore_ascii_case("FUNNY") {
-            return "СМЕРТЬ".to_string();
-        }
-        if self.kind.eq_ignore_ascii_case("DEFUSE") {
-            return "ДЕФЬЮЗ".to_string();
-        }
-        let n: usize = self.timeline.iter().filter(|k| k.tag != "СМЕРТЬ" && k.victim != "ДЕФЬЮЗ").count().max(self.timeline.len().min(1));
-        format!("{} {}", n, plural_kills(n))
-    }
-
     fn column_line1(&self) -> String {
         if self.clutch > 0 {
             format!("CLUTCH 1v{}", self.clutch)
@@ -149,6 +129,82 @@ impl DuelSpec {
 
     fn finish_last(&self) -> Option<f64> {
         self.last_death.filter(|t| t.is_finite() && *t > 0.25)
+    }
+
+    /// Подпись в правой колонке панели: `R30 · 4K`.
+    fn score_subtitle(&self) -> String {
+        format!("R{} · {}", self.round, self.tag())
+    }
+}
+
+/// Третий чип панели A · Match Scorebar: клатч, теги первого кила (`HS + WB`) или особенность смерти.
+pub fn score_chip(h: &Highlight) -> String {
+    if h.clutch > 0 {
+        return format!("CLUTCH 1v{}", h.clutch);
+    }
+    if h.kind.eq_ignore_ascii_case("FUNNY") {
+        for t in &h.tags {
+            let m = match t.to_uppercase().as_str() {
+                "THROUGH SMOKE" => Some("SMOKE"),
+                "BLINDED" => Some("BLIND"),
+                "IN-AIR" => Some("AIR"),
+                "SELF-KILL" => Some("SUICIDE"),
+                "TEAMKILL" => Some("TEAMKILL"),
+                "GRENADE" => Some("GRENADE"),
+                _ => None,
+            };
+            if let Some(x) = m {
+                return x.to_string();
+            }
+        }
+        return "FUNNY".to_string();
+    }
+    let mut kills: Vec<&Kill> = h.kills.iter().collect();
+    kills.sort_by_key(|k| k.tick);
+    if let Some(k) = kills.first() {
+        let mut parts: Vec<&str> = vec![];
+        for key in ["HS", "SMOKE", "WB", "NS", "BLIND", "AIR"] {
+            if k.tags.iter().any(|t| t.eq_ignore_ascii_case(key)) {
+                parts.push(key);
+            }
+        }
+        if !parts.is_empty() {
+            return parts.join(" + ");
+        }
+        if !k.weapon.is_empty() {
+            return k.weapon.clone();
+        }
+    }
+    for t in &h.tags {
+        let m = match t.to_uppercase().as_str() {
+            "WALLBANG" => Some("WB"),
+            "ALL HEADSHOTS" => Some("HS"),
+            "NO-SCOPE" => Some("NS"),
+            "THROUGH SMOKE" => Some("SMOKE"),
+            "BLINDED" => Some("BLIND"),
+            "IN-AIR" => Some("AIR"),
+            "OPENING KILL" => Some("OPENING"),
+            "ROUND-WINNING KILL" => Some("WINNING"),
+            "DEFUSE" => Some("DEFUSE"),
+            _ => None,
+        };
+        if let Some(x) = m {
+            return x.to_string();
+        }
+    }
+    String::new()
+}
+
+/// Склонение слова «РАУНД» для подписи «МАТЧ · 37 РАУНДОВ».
+pub fn plural_rounds(n: i64) -> &'static str {
+    let n = n.abs();
+    match n % 100 {
+        11..=14 => "РАУНДОВ",
+        _ => match n % 10 {
+            1 => "РАУНД",
+            2..=4 => "РАУНДА",
+            _ => "РАУНДОВ",
+        },
     }
 }
 
@@ -296,6 +352,27 @@ impl Canvas {
     #[allow(clippy::too_many_arguments)]
     fn round_rect_solid(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: [u8; 3], alpha: f32) {
         self.round_rect_v(x, y, w, h, r, color, alpha, color, alpha);
+    }
+
+    /// Обводка скруглённого прямоугольника толщиной `thickness` (внутри контура).
+    #[allow(clippy::too_many_arguments)]
+    fn round_rect_stroke(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, thickness: f32, color: [u8; 3], alpha: f32) {
+        let x0 = (x - 1.0).floor() as i32;
+        let y0 = (y - 1.0).floor() as i32;
+        let x1 = (x + w + 1.0).ceil() as i32;
+        let y1 = (y + h + 1.0).ceil() as i32;
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let fx = px as f32 + 0.5;
+                let fy = py as f32 + 0.5;
+                let so = sd_round_rect(fx, fy, x, y, w, h, r);
+                let si = sd_round_rect(fx, fy, x + thickness, y + thickness, w - 2.0 * thickness, h - 2.0 * thickness, (r - thickness).max(0.0));
+                let ring = (0.5 - so).clamp(0.0, 1.0) * (0.5 + si).clamp(0.0, 1.0);
+                if ring > 0.0 {
+                    self.blend(px, py, color, alpha * ring);
+                }
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -656,6 +733,14 @@ fn draw_text_centered_x(c: &mut Canvas, font: &FontArc, text: &str, size: f32, t
     draw_text(c, font, text, size, tracking, color, cx - w / 2.0, baseline, alpha);
 }
 
+/// Текст, выровненный по левому краю ink-бокса и отцентрированный по вертикали относительно `cy`.
+#[allow(clippy::too_many_arguments)]
+fn draw_text_ink_left(c: &mut Canvas, font: &FontArc, text: &str, size: f32, tracking: f32, color: [u8; 3], x: f32, cy: f32, alpha: f32) {
+    if let Some((x0, y0, _x1, y1)) = ink_bounds(font, text, size, tracking) {
+        draw_text(c, font, text, size, tracking, color, x - x0, cy - (y0 + y1) / 2.0, alpha);
+    }
+}
+
 fn clean_display(s: &str, max_chars: usize) -> String {
     let cleaned: String = s.chars().filter(|c| !c.is_control()).collect();
     let trimmed = cleaned.trim();
@@ -807,7 +892,7 @@ fn render_veil() -> Canvas {
     // мягкие тени под карточками/таймлайном
     c.shadow(CARD_L_X as f32, CARD_Y as f32 + 8.0, CARD_W, CARD_H, 23.0, 22.0, 0.55);
     c.shadow(CARD_R_X as f32, CARD_Y as f32 + 8.0, CARD_W, CARD_H, 23.0, 22.0, 0.55);
-    c.shadow(TL_X as f32, TL_Y as f32 + 10.0, TL_W, TL_H, 30.0, 26.0, 0.50);
+    c.shadow(SB_X as f32, SB_Y as f32 + 10.0, SB_W, SB_H, 6.0, 26.0, 0.50);
     c
 }
 
@@ -1171,50 +1256,171 @@ fn render_column(c: &mut Canvas, fonts: &Fonts, spec: &DuelSpec) {
     draw_text_centered_x(c, &fonts.mono, "2 POV · 1080P60", 8.0, 0.10, [0x7E, 0x91, 0xA6], cx, y + 247.0, 0.98);
 }
 
-fn render_timeline_base(c: &mut Canvas, fonts: &Fonts, spec: &DuelSpec) {
-    let x = TL_X as f32;
-    let y = TL_Y as f32;
-    let w = TL_W;
-    let h = TL_H;
-    c.round_rect_grad_stops(
-        x,
-        y,
-        w,
-        h,
-        30.0,
-        &[(0.0, [29, 38, 52], 0.88), (1.0, [10, 14, 20], 0.93)],
-    );
-    // рамка + блик сверху
-    for py in (y - 1.0).floor() as i32..(y + h + 1.0).ceil() as i32 {
-        let fy = py as f32 + 0.5;
-        for px in (x - 1.0).floor() as i32..(x + w + 1.0).ceil() as i32 {
-            let fx = px as f32 + 0.5;
-            let so = sd_round_rect(fx, fy, x, y, w, h, 30.0);
-            let si = sd_round_rect(fx, fy, x + 1.4, y + 1.4, w - 2.8, h - 2.8, 28.6);
-            let ring = (0.5 - so).clamp(0.0, 1.0) * (0.5 + si).clamp(0.0, 1.0);
-            if ring > 0.0 {
-                c.blend(px, py, WHITE, ring * 0.18);
+#[derive(Clone, Copy, PartialEq)]
+enum ChipTone {
+    Neutral,
+    Lime,
+}
+
+/// A · Match Scorebar — вместо хронологии: карта, счёт матча, число раундов и чипы клипа.
+fn render_scorebar(fonts: &Fonts, spec: &DuelSpec) -> Canvas {
+    let w = SB_W;
+    let h = SB_H;
+    let mut c = Canvas::new(w as usize, h as usize);
+
+    // фон с вырезанным нижним правым углом
+    let bg_pts = [(0.0, 0.0), (w, 0.0), (w, h - SB_CUT), (w - SB_CUT, h), (0.0, h)];
+    fill_polygon(&mut c, &bg_pts, &|_fx, fy| {
+        let t = (fy / h).clamp(0.0, 1.0);
+        (mix3([24, 33, 46], [8, 12, 18], t), lerp(0.94, 0.97, t))
+    });
+
+    // верхняя градиентная линия 3 px: lime → cyan (46%) → coral
+    fill_polygon(&mut c, &[(0.0, 0.0), (w, 0.0), (w, 3.0), (0.0, 3.0)], &|fx, _fy| {
+        let t = (fx / w).clamp(0.0, 1.0);
+        let col = if t < 0.46 { mix3(LIME, CYAN, t / 0.46) } else { mix3(CYAN, CORAL, (t - 0.46) / 0.54) };
+        (col, 0.90)
+    });
+    // внутренний блик сверху (inset 0 1px 0 rgba(255,255,255,.17))
+    for x in 0..w as i32 {
+        c.blend(x, 1, WHITE, 0.17);
+    }
+
+    // ---- левая секция: карта + «МАТЧ · N РАУНДОВ» ----
+    let map_w = 236.0f32;
+    fill_polygon(&mut c, &[(0.0, 0.0), (map_w, 0.0), (map_w, h), (0.0, h)], &|fx, fy| {
+        let t = ((fx / map_w) * 0.5 + (fy / h) * 0.5).clamp(0.0, 1.0);
+        (
+            [lerp(201.0, 43.0, t).round() as u8, lerp(255.0, 231.0, t).round() as u8, lerp(47.0, 255.0, t).round() as u8],
+            lerp(0.14, 0.05, t),
+        )
+    });
+    for y in 0..h as i32 {
+        c.blend(map_w as i32 - 1, y, WHITE, 0.10);
+    }
+    let map_txt = fit_text(&fonts.display, &spec.map_upper(), 21.0, 0.01, map_w - 26.0 - 18.0);
+    draw_text_ink_left(&mut c, &fonts.display, &map_txt, 21.0, 0.01, INK, 26.0, 34.3, 1.0);
+    let rounds_txt = if spec.rounds > 0 {
+        format!("МАТЧ · {} {}", spec.rounds, plural_rounds(spec.rounds))
+    } else {
+        "МАТЧ".to_string()
+    };
+    let rounds_txt = fit_text(&fonts.mono, &rounds_txt, 8.5, 0.14, map_w - 26.0 - 16.0);
+    draw_text_ink_left(&mut c, &fonts.mono, &rounds_txt, 8.5, 0.14, [0x9F, 0xB0, 0xC2], 26.0, 56.0, 1.0);
+
+    // ---- правая секция: чипы клипа ----
+    let cy = h / 2.0;
+    let mut chips: Vec<(String, ChipTone)> = vec![(format!("R{}", spec.round), ChipTone::Neutral), (spec.tag(), ChipTone::Lime)];
+    let extra = fit_text(&fonts.display, &spec.extra_chip, 10.0, 0.04, 230.0);
+    if !extra.trim().is_empty() {
+        chips.push((extra, ChipTone::Neutral));
+    }
+    let chip_size = 10.0f32;
+    let chip_track = 0.04f32;
+    let chip_pad_x = 10.0f32;
+    let chip_gap = 8.0f32;
+    let side_pad = 22.0f32;
+    let chip_ws: Vec<f32> = chips.iter().map(|(t, _)| text_width(&fonts.display, t, chip_size, chip_track) + chip_pad_x * 2.0).collect();
+    let chips_w: f32 = chip_ws.iter().sum::<f32>() + chip_gap * (chips.len().saturating_sub(1)) as f32;
+    let side_w = side_pad * 2.0 + chips_w;
+    let side_x = w - side_w;
+    // фон правой секции (с вырезом угла) и разделитель
+    fill_polygon(&mut c, &[(side_x, 0.0), (w, 0.0), (w, h - SB_CUT), (w - SB_CUT, h), (side_x, h)], &|_fx, _fy| (WHITE, 0.02));
+    for y in 0..h as i32 {
+        c.blend(side_x.round() as i32, y, WHITE, 0.10);
+    }
+    let mut cx = side_x + side_pad;
+    let chip_h = 26.0f32;
+    for ((txt, tone), cw) in chips.iter().zip(chip_ws.iter()) {
+        match tone {
+            ChipTone::Lime => {
+                c.round_rect_solid(cx, cy - chip_h / 2.0, *cw, chip_h, 8.0, LIME, 1.0);
+                draw_text_ink_centered(&mut c, &fonts.display, txt, chip_size, chip_track, [7, 10, 15], cx + cw / 2.0, cy, 1.0);
             }
-            let inside = (0.5 - so).clamp(0.0, 1.0);
-            if inside > 0.0 && fy < y + 5.0 {
-                c.blend(px, py, WHITE, inside * (1.0 - (fy - y) / 5.0).clamp(0.0, 1.0) * 0.16);
+            ChipTone::Neutral => {
+                c.round_rect_solid(cx, cy - chip_h / 2.0, *cw, chip_h, 8.0, WHITE, 0.07);
+                c.round_rect_stroke(cx, cy - chip_h / 2.0, *cw, chip_h, 8.0, 1.0, WHITE, 0.15);
+                draw_text_ink_centered(&mut c, &fonts.display, txt, chip_size, chip_track, [0xE9, 0xF1, 0xF9], cx + cw / 2.0, cy, 1.0);
+            }
+        }
+        cx += cw + chip_gap;
+    }
+
+    // ---- середина: CT 17 : 19 T + подпись счёта ----
+    let mono_size = 9.5f32;
+    let badge_pad_x = 8.0f32;
+    let badge_w = text_width(&fonts.mono, "CT", mono_size, 0.12) + badge_pad_x * 2.0;
+    let badge_h = mono_size + 12.0;
+    let num_size = 38.0f32;
+    let ct_num = format!("{}", spec.score_ct.max(0));
+    let t_num = format!("{}", spec.score_t.max(0));
+    let ct_num_w = text_width(&fonts.display, &ct_num, num_size, -0.02);
+    let t_num_w = text_width(&fonts.display, &t_num, num_size, -0.02);
+    let team_gap = 14.0f32;
+    let row_gap = 24.0f32;
+    let colon_size = 26.0f32;
+    let colon_w = text_width(&fonts.display, ":", colon_size, 0.0);
+    let rt1 = "СЧЁТ МАТЧА";
+    let rt_size = 8.5f32;
+    let rt_track = 0.14f32;
+    let rt_pad = 8.0f32;
+    let rt2 = fit_text(&fonts.mono, &spec.score_subtitle(), rt_size, rt_track, 150.0);
+    let rt_w = text_width(&fonts.mono, rt1, rt_size, rt_track).max(text_width(&fonts.mono, &rt2, rt_size, rt_track)) + rt_pad;
+    let ct_team_w = badge_w + team_gap + ct_num_w;
+    let t_team_w = t_num_w + team_gap + badge_w;
+    let total = ct_team_w + row_gap + colon_w + row_gap + t_team_w + row_gap + rt_w;
+    let mid_cy = cy + 1.0;
+    let mut x = map_w + ((side_x - map_w) - total) / 2.0;
+
+    // CT
+    c.round_rect_solid(x, mid_cy - badge_h / 2.0, badge_w, badge_h, 6.0, CYAN, 1.0);
+    draw_text_ink_centered(&mut c, &fonts.mono, "CT", mono_size, 0.12, [0x04, 0x12, 0x18], x + badge_w / 2.0, mid_cy, 1.0);
+    x += badge_w + team_gap;
+    draw_text_ink_left(&mut c, &fonts.display, &ct_num, num_size, -0.02, [0x9D, 0xF0, 0xFF], x, mid_cy, 1.0);
+    x += ct_num_w + row_gap;
+    // двоеточие
+    draw_text_ink_centered(&mut c, &fonts.display, ":", colon_size, 0.0, [0x4C, 0x5E, 0x73], x + colon_w / 2.0, mid_cy - 1.5, 1.0);
+    x += colon_w + row_gap;
+    // T
+    draw_text_ink_left(&mut c, &fonts.display, &t_num, num_size, -0.02, [0xFF, 0xD2, 0x8A], x, mid_cy, 1.0);
+    x += t_num_w + team_gap;
+    c.round_rect_solid(x, mid_cy - badge_h / 2.0, badge_w, badge_h, 6.0, AMBER, 1.0);
+    draw_text_ink_centered(&mut c, &fonts.mono, "T", mono_size, 0.12, [0x1A, 0x10, 0x02], x + badge_w / 2.0, mid_cy, 1.0);
+    x += badge_w + row_gap;
+    // подпись: СЧЁТ МАТЧА / R30 · 4K
+    draw_text_ink_left(&mut c, &fonts.mono, rt1, rt_size, rt_track, [0x7F, 0x91, 0xA5], x + rt_pad, mid_cy - 6.6, 1.0);
+    draw_text_ink_left(&mut c, &fonts.mono, &rt2, rt_size, rt_track, [0x7F, 0x91, 0xA5], x + rt_pad, mid_cy + 6.6, 1.0);
+
+    // рамка 1 px внутрь + гарантированный вырез угла
+    stroke_polygon(&mut c, &bg_pts, 1.0, WHITE, 0.17);
+    cut_corner(&mut c, SB_CUT);
+    c
+}
+
+/// Прозрачность в вырезанном нижнем правом углу панели (clip-path).
+fn cut_corner(c: &mut Canvas, cut: f32) {
+    let w = c.w as f32;
+    let h = c.h as f32;
+    let x0 = (w - cut).floor() as i32;
+    let y0 = (h - cut).floor() as i32;
+    let offs = [1.0f32 / 6.0, 0.5, 5.0 / 6.0];
+    for y in y0..c.h as i32 {
+        for x in x0..c.w as i32 {
+            let mut outside = 0;
+            for oy in offs {
+                for ox in offs {
+                    if x as f32 + ox + y as f32 + oy > w + h - cut {
+                        outside += 1;
+                    }
+                }
+            }
+            if outside > 0 {
+                let keep = 1.0 - outside as f32 / 9.0;
+                let i = (y as usize * c.w + x as usize) * 4;
+                c.px[i + 3] = (c.px[i + 3] as f32 * keep).round() as u8;
             }
         }
     }
-    // шапка таймлайна
-    draw_text(c, &fonts.mono, "ХРОНОЛОГИЯ РАЗМЕНА", 9.5, 0.16, [0x8B, 0x9A, 0xAB], x + 50.0, y + 27.0, 0.95);
-    let count = spec.timeline_count_label();
-    let cw = text_width(&fonts.mono, &count, 9.5, 0.16);
-    draw_text(c, &fonts.mono, &count, 9.5, 0.16, [0x8B, 0x9A, 0xAB], x + w - 50.0 - cw, y + 27.0, 0.95);
-    let pill = spec.timeline_pill();
-    let ps = 10.0f32;
-    let ptrack = 0.02f32;
-    let pw = text_width(&fonts.display, &pill, ps, ptrack) + 20.0;
-    let ph = 22.0;
-    let px0 = x + w / 2.0 - pw / 2.0;
-    let py0 = y + 14.0;
-    c.round_rect_solid(px0, py0, pw, ph, 7.0, LIME, 1.0);
-    draw_text_ink_centered(c, &fonts.display, &pill, ps, ptrack, [7, 10, 15], x + w / 2.0, py0 + ph / 2.0 - 0.3, 1.0);
 }
 
 fn render_pips(fonts_placeholder: bool, n: usize, count: usize) -> Canvas {
@@ -1284,80 +1490,6 @@ fn state_schedule(times: &[f64], duration: f64) -> Vec<(usize, f64, Option<f64>)
     out
 }
 
-fn render_timeline_state(fonts: &Fonts, spec: &DuelSpec, count: usize) -> Canvas {
-    let mut c = Canvas::new(TL_W as usize, TL_BODY_H);
-    let n = spec.timeline.len().max(1);
-    // линия таймлайна
-    let lx0 = 50.0f32;
-    let lx1 = TL_W - 50.0;
-    let ly = 22.0f32;
-    for x in (lx0 as i32)..(lx1 as i32) {
-        let fx = x as f32 + 0.5;
-        let t = (fx - lx0) / (lx1 - lx0);
-        let (col, a) = if t < 0.5 {
-            let k = t * 2.0;
-            (mix3(LIME, [255, 255, 255], k), lerp(0.42, 0.13, k))
-        } else {
-            let k = (t - 0.5) * 2.0;
-            (mix3([255, 255, 255], CORAL, k), lerp(0.13, 0.42, k))
-        };
-        for dy in 0..2 {
-            c.blend(x, ly.round() as i32 - 1 + dy, col, a);
-        }
-    }
-    let avail = (TL_W - 100.0) as f32;
-    for i in 0..n {
-        let cx = lx0 + avail * (i as f32 + 0.5) / n as f32;
-        let k = &spec.timeline[i.min(spec.timeline.len().saturating_sub(1))];
-        let state = if i < count {
-            if i + 1 == count { 2 } else { 1 }
-        } else if i == count {
-            3
-        } else {
-            0
-        };
-        // кружок: ореол, кольцо, точка (цвета как в демо E)
-        match state {
-            1 => {
-                fill_circle_alpha(&mut c, cx, ly, 18.0, LIME, 0.16);
-                fill_circle_border(&mut c, cx, ly, 13.0, 1.6, LIME, 1.0);
-                fill_circle_alpha(&mut c, cx, ly, 3.8, LIME, 1.0);
-            }
-            2 => {
-                fill_circle_alpha(&mut c, cx, ly, 18.5, CORAL, 0.20);
-                fill_circle_border(&mut c, cx, ly, 13.0, 1.8, CORAL, 1.0);
-                fill_circle_alpha(&mut c, cx, ly, 3.8, CORAL, 1.0);
-            }
-            3 => {
-                fill_circle_alpha(&mut c, cx, ly, 18.0, LIME, 0.10);
-                fill_circle_border(&mut c, cx, ly, 13.0, 1.6, LIME, 0.75);
-                fill_circle_alpha(&mut c, cx, ly, 3.8, [0x43, 0x50, 0x65], 1.0);
-            }
-            _ => {
-                fill_circle_alpha(&mut c, cx, ly, 12.5, [12, 17, 24], 0.96);
-                fill_circle_border(&mut c, cx, ly, 13.0, 1.4, WHITE, 0.24);
-                fill_circle_alpha(&mut c, cx, ly, 3.8, [0x43, 0x50, 0x65], 1.0);
-            }
-        }
-        let alpha = if state == 0 { 0.42 } else { 1.0 };
-        let slot_w = avail / n as f32;
-        let name = fit_text(&fonts.bold, &k.victim, 13.0, 0.0, (slot_w - 12.0).max(40.0));
-        let name_col = if state >= 1 { [0xF2, 0xF7, 0xFC] } else { [0xAE, 0xBB, 0xC9] };
-        draw_text_centered_x(&mut c, &fonts.bold, &name, 13.0, 0.0, name_col, cx, 56.0, alpha);
-        let pseudo = k.tag == "СМЕРТЬ" || k.victim == "ДЕФЬЮЗ";
-        if !pseudo {
-            let em = if k.tag.is_empty() { format!("{}", i + 1) } else { format!("{} · {}", k.tag, i + 1) };
-            let em_col = match state {
-                1 => LIME,
-                2 => [0xFF, 0x8A, 0x80],
-                _ => [0x6F, 0x80, 0x93],
-            };
-            draw_text_centered_x(&mut c, &fonts.mono, &em, 8.5, 0.12, em_col, cx, 74.0, if state == 0 { 0.6 } else { 1.0 });
-        }
-    }
-    c
-}
-
 fn fill_circle_alpha(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: [u8; 3], alpha: f32) {
     let x0 = (cx - r - 1.0).floor() as i32;
     let x1 = (cx + r + 1.0).ceil() as i32;
@@ -1369,25 +1501,6 @@ fn fill_circle_alpha(c: &mut Canvas, cx: f32, cy: f32, r: f32, color: [u8; 3], a
             let a = (0.5 - sd).clamp(0.0, 1.0);
             if a > 0.0 {
                 c.blend(px, py, color, a * alpha);
-            }
-        }
-    }
-}
-
-fn fill_circle_border(c: &mut Canvas, cx: f32, cy: f32, r: f32, th: f32, color: [u8; 3], alpha: f32) {
-    let x0 = (cx - r - 2.0).floor() as i32;
-    let x1 = (cx + r + 2.0).ceil() as i32;
-    let y0 = (cy - r - 2.0).floor() as i32;
-    let y1 = (cy + r + 2.0).ceil() as i32;
-    for py in y0..y1 {
-        for px in x0..x1 {
-            let fx = px as f32 + 0.5;
-            let fy = py as f32 + 0.5;
-            let so = sd_circle(fx, fy, cx, cy, r);
-            let si = sd_circle(fx, fy, cx, cy, r - th);
-            let ring = (0.5 - so).clamp(0.0, 1.0) * (0.5 + si).clamp(0.0, 1.0);
-            if ring > 0.0 {
-                c.blend(px, py, color, ring * alpha);
             }
         }
     }
@@ -1472,7 +1585,16 @@ fn render_top_base(fonts: &Fonts, spec: &DuelSpec) -> Canvas {
     };
     render_card(&mut c, fonts, CARD_L_X as f32, CARD_Y as f32, &left);
     render_column(&mut c, fonts, spec);
-    render_timeline_base(&mut c, fonts, spec);
+    let sb = render_scorebar(fonts, spec);
+    for y in 0..sb.h as i32 {
+        for x in 0..sb.w as i32 {
+            let i = (y as usize * sb.w + x as usize) * 4;
+            let a = sb.px[i + 3];
+            if a > 0 {
+                c.blend(SB_X + x, SB_Y + y, [sb.px[i], sb.px[i + 1], sb.px[i + 2]], a as f32 / 255.0);
+            }
+        }
+    }
     c
 }
 
@@ -1588,7 +1710,7 @@ pub fn render_duel(main_file: &Path, opp_file: &Path, out_file: &Path, quality: 
             cursor = end;
         }
 
-        // таймлайн и ромбы в колонке: состояния по мере убийств
+        // ромбы в колонке VS: состояния по мере убийств (нижняя панель A · Match Scorebar статична)
         let times: Vec<f64> = spec.timeline.iter().map(|k| (k.time - 0.04).max(0.0)).collect();
         let schedule = state_schedule(&times, dur);
         let n_kills = spec.timeline.len().clamp(1, 5);
@@ -1596,9 +1718,6 @@ pub fn render_duel(main_file: &Path, opp_file: &Path, out_file: &Path, quality: 
             let p = tmp.join(format!("pips_{}.png", count));
             render_pips(false, n_kills, *count).save(&p)?;
             dyns.push(DynOverlay { path: p, x: PIPS_X, y: PIPS_Y, from: *from, to: *to });
-            let p = tmp.join(format!("tl_{}.png", count));
-            render_timeline_state(&fonts, spec, *count).save(&p)?;
-            dyns.push(DynOverlay { path: p, x: TL_X, y: TL_BODY_Y, from: *from, to: *to });
         }
 
         // плашка «УБИТ» поверх правого POV после смерти последней жертвы
@@ -1726,6 +1845,49 @@ mod tests {
             last_death: Some(16.0),
             clutch: 3,
             duration: 19.5,
+            score_ct: 17,
+            score_t: 19,
+            rounds: 37,
+            extra_chip: "CLUTCH 1v3".into(),
+        }
+    }
+
+    fn sample_highlight(kind: &str, clutch: i64, tags: &[&str]) -> Highlight {
+        Highlight {
+            id: "h".into(),
+            round: 11,
+            player: "antkvasens".into(),
+            steamid: "1".into(),
+            team: "CT".into(),
+            kind: kind.into(),
+            category: "multi".into(),
+            reasons: vec![],
+            kills_count: 1,
+            kills: vec![Kill {
+                tick: 64,
+                victim: "ShamaLev2009".into(),
+                victim_steamid: "2".into(),
+                weapon: "AK-47".into(),
+                weapon_raw: "ak47".into(),
+                tags: vec!["HS".into(), "WB".into()],
+            }],
+            tags: tags.iter().map(|s| s.to_string()).collect(),
+            score: 0,
+            segments: vec![],
+            start_tick: 0,
+            end_tick: 0,
+            first_kill_tick: 0,
+            last_kill_tick: 0,
+            round_end_tick: 0,
+            round_winner: String::new(),
+            clutch,
+            defuse_tick: 0,
+            funny: None,
+            start_clock: String::new(),
+            end_clock: String::new(),
+            duration: 1.0,
+            cut_seconds: 0.0,
+            rank: 0,
         }
     }
 
@@ -1742,19 +1904,29 @@ mod tests {
     }
 
     #[test]
-    fn tags_and_pills() {
+    fn tags_pills_and_scorebar_chips() {
         let mut s = demo_spec();
         assert_eq!(s.map_upper(), "DE_MIRAGE");
-        assert_eq!(s.timeline_pill(), "4K · CLUTCH 1v3");
-        assert_eq!(s.timeline_count_label(), "4 УБИЙСТВА");
+        assert_eq!(s.score_subtitle(), "R30 · 4K");
         s.kind = "FUNNY".into();
         s.clutch = 0;
-        s.timeline = vec![DuelKill { victim: "antkvasens".into(), tag: "СМЕРТЬ".into(), time: 0.0 }];
-        assert_eq!(s.timeline_pill(), "СМЕРТЬ · 2 POV");
-        assert_eq!(s.timeline_count_label(), "СМЕРТЬ");
+        s.round = 11;
+        assert_eq!(s.score_subtitle(), "R11 · FUNNY");
         assert_eq!(plural_kills(1), "УБИЙСТВО");
         assert_eq!(plural_kills(2), "УБИЙСТВА");
         assert_eq!(plural_kills(5), "УБИЙСТВ");
+        assert_eq!(plural_rounds(37), "РАУНДОВ");
+        assert_eq!(plural_rounds(24), "РАУНДА");
+        assert_eq!(plural_rounds(21), "РАУНД");
+        assert_eq!(plural_rounds(13), "РАУНДОВ");
+        // R11 OPENING: первый кил HS + WB
+        assert_eq!(score_chip(&sample_highlight("OPENING", 0, &["OPENING KILL", "WALLBANG"])), "HS + WB");
+        // R30 4K с клатчем: CLUTCH 1v3 (приоритетнее тегов кила)
+        assert_eq!(score_chip(&sample_highlight("4K", 3, &["CLUTCH 1v3", "OPENING KILL"])), "CLUTCH 1v3");
+        // FUNNY: тег особенности смерти
+        let mut f = sample_highlight("FUNNY", 0, &["FUNNY DEATH", "THROUGH SMOKE"]);
+        f.kills.clear();
+        assert_eq!(score_chip(&f), "SMOKE");
     }
 
     #[test]
@@ -1781,7 +1953,7 @@ mod tests {
             ("frame_r", render_panel_frame(false)),
             ("base", render_top_base(&fonts, &s)),
             ("pips", render_pips(false, 4, 2)),
-            ("tl", render_timeline_state(&fonts, &s, 2)),
+            ("scorebar", render_scorebar(&fonts, &s)),
             ("killed", render_killed(&fonts, &s)),
             ("card", render_right_card(&fonts, &s.right[0], &s, false)),
         ] {
@@ -1792,5 +1964,71 @@ mod tests {
             assert_eq!((img.w, img.h), (c.w, c.h), "{}", name);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scorebar_has_scorebar_layout_and_cut_corner() {
+        let fonts = Fonts::load().expect("fonts");
+        let s = demo_spec();
+        let sb = render_scorebar(&fonts, &s);
+        assert_eq!((sb.w, sb.h), (SB_W as usize, SB_H as usize));
+        let px = |x: usize, y: usize| -> [u8; 4] {
+            let i = (y * sb.w + x) * 4;
+            [sb.px[i], sb.px[i + 1], sb.px[i + 2], sb.px[i + 3]]
+        };
+        // вырезанный нижний правый угол прозрачен, остальное — нет
+        assert_eq!(px(sb.w - 1, sb.h - 1)[3], 0, "cut corner must be transparent");
+        assert_eq!(px(sb.w - 4, sb.h - 4)[3], 0, "cut triangle must be transparent");
+        assert!(px(sb.w - 20, sb.h - 2)[3] > 200, "pixels left of the cut stay opaque");
+        assert!(px(sb.w - 1, 4)[3] > 200, "top-right corner is opaque");
+        assert!(px(4, sb.h - 2)[3] > 200, "bottom-left corner is opaque");
+        // верхняя линия: слева лайм, справа коралл
+        let l = px(10, 1);
+        let r = px(sb.w as usize - 10, 1);
+        assert!(l[0] > 170 && l[1] > 220 && l[2] < 120, "left top line lime, got {:?}", l);
+        assert!(r[0] > 200 && r[1] < 150 && r[2] < 150, "right top line coral, got {:?}", r);
+        // зелёный чип типа (lime) присутствует в правой секции
+        let y = (SB_H / 2.0) as usize + 10;
+        let lime_px = (900..sb.w as usize).filter(|&x| {
+            let p = px(x, y);
+            p[3] > 240 && p[0] > 180 && p[1] > 240 && p[2] < 90
+        }).count();
+        assert!(lime_px > 8, "lime chip fill expected in right section, got {}", lime_px);
+        // шрифтовая отрисовка: в средней части есть яркие пиксели цифр счёта
+        let bright_mid = (300..800).flat_map(|x| (10..74).map(move |y| (x, y))).filter(|&(x, y)| {
+            let p = px(x, y);
+            p[3] > 200 && p[0] > 130 && p[1] > 180
+        }).count();
+        assert!(bright_mid > 80, "score digits expected in the middle, got {}", bright_mid);
+    }
+
+    /// Ручной предпросмотр панели A: HLTC_SB_DUMP=<папка> cargo test --lib scorebar_preview_dump -- --nocapture
+    #[test]
+    fn scorebar_preview_dump() {
+        let Ok(dir) = std::env::var("HLTC_SB_DUMP") else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let fonts = Fonts::load().expect("fonts");
+        let mut s = demo_spec();
+        render_scorebar(&fonts, &s).save(&dir.join("scorebar_clutch.png")).expect("save");
+        s.kind = "OPENING".into();
+        s.round = 11;
+        s.clutch = 0;
+        s.extra_chip = "HS + WB".into();
+        render_scorebar(&fonts, &s).save(&dir.join("scorebar_opening.png")).expect("save");
+    }
+
+    /// Ручной прогон реального рендера: HLTC_DUEL_MAIN=..mp4 HLTC_DUEL_OPP=..mp4 HLTC_DUEL_OUT=..mp4
+    /// cargo test --lib real_duel_preview -- --nocapture
+    #[test]
+    fn real_duel_preview() {
+        let (Ok(main), Ok(opp), Ok(out)) = (std::env::var("HLTC_DUEL_MAIN"), std::env::var("HLTC_DUEL_OPP"), std::env::var("HLTC_DUEL_OUT")) else {
+            return;
+        };
+        let spec = demo_spec();
+        let dur = render_duel(Path::new(&main), Path::new(&opp), Path::new(&out), "h264", &spec).expect("render duel");
+        println!("rendered {:?} -> {}", dur, out);
     }
 }

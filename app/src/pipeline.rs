@@ -545,6 +545,10 @@ pub fn run_cut_job(
                         last_death,
                         clutch: h.clutch,
                         duration: main_duration,
+                        score_ct: analysis.meta.score.ct,
+                        score_t: analysis.meta.score.t,
+                        rounds: analysis.meta.rounds,
+                        extra_chip: crate::duel_render::score_chip(h),
                     };
                     // временные клипы жертв записаны с локальным временем от 0 до длительности окна:
                     // для склейки обрезаем каждый до (end - start), а метки/заморозка остаются в общем таймлайне
