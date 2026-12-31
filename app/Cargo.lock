@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "haylaytcs"
-version = "0.15.5"
+version = "0.16.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -1320,12 +1320,15 @@ dependencies = [
  "chrono",
  "flate2",
  "open",
+ "semver",
  "serde",
  "serde_json",
+ "sha2",
  "source2-demo",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "ureq",
  "windows 0.101.0",
  "zstd",
 ]

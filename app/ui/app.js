@@ -44,7 +44,8 @@
     clipPov: 'both', clipPovData: null, singleCtx: null, singleOpts: null,
     moments: null, momFilter: 'all', momQuery: '', momExpanded: new Set(), momSavedExpanded: null, momSort: 'name', outDirMode: null, outDirDraft: '', cameFromBase: false,
     accel: { gpu_encode: false, overlap_encode: false, parallel_pov: false, low_impact: false },
-    gpu: { available: false, label: 'не найден', hevc: null, h264: null }
+    gpu: { available: false, label: 'не найден', hevc: null, h264: null },
+    update: { info: null, status: null, checkBusy: false, pollTimer: null, notesVersion: '', dismissed: '' }
   };
 
   // индикатор прогресса: 44 сегмента
@@ -212,6 +213,7 @@
           else if (!$('momentsModal').hidden) closeMoments();
           else if (!$('settingsModal').hidden) closeSettingsModal();
           else if (!$('outDirModal').hidden && S.outDirMode === 'change') closeOutDirModal();
+          else if (!$('upCard').hidden) closeUpdateCard();
           return;
         }
         if (!$('clipModal').hidden && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '1' || e.key === '2' || e.key === '3')) {
@@ -227,7 +229,9 @@
       setupOutDirModal();
       setupSingleCutModal();
       setupSettings();
+      setupUpdate();
       updateRail();
+      setTimeout(() => checkForUpdates(false), 900);
       if (st.needs_out_dir) {
         // первый запуск: сначала спрашиваем, куда сохранять хайлайты
         openOutDirModal('first');
@@ -1863,6 +1867,254 @@
   });
   $('libFolder').addEventListener('click', () => invoke('open_folder', { slug: null }).catch(e => toast(String(e), true)));
 
+  /* ---------------- обновления (GitHub Releases) ---------------- */
+  function cleanErr(e) {
+    let s = e && e.message ? e.message : String(e ?? '');
+    s = s.replace(/^Error:\s*/i, '').trim();
+    return s || 'неизвестная ошибка';
+  }
+  function fmtBytes(bytes) {
+    if (!bytes || bytes <= 0) return '';
+    return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
+  }
+  function inlineMd(s) {
+    const parts = esc(s).split(/(`[^`]+`)/g);
+    return parts.map(p => {
+      if (p.length > 1 && p.startsWith('`') && p.endsWith('`')) return '<code>' + p.slice(1, -1) + '</code>';
+      return p.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    }).join('');
+  }
+  function renderReleaseNotes(md) {
+    const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+    let html = '', list = '', para = [], code = null;
+    const flushPara = () => { if (para.length) { html += '<p>' + para.map(inlineMd).join('<br>') + '</p>'; para = []; } };
+    const closeList = () => { if (list) { html += '</' + list + '>'; list = ''; } };
+    for (const raw of lines) {
+      const line = raw.replace(/\t/g, '  ');
+      const trim = line.trim();
+      if (/^```/.test(trim)) {
+        flushPara(); closeList();
+        if (code === null) code = [];
+        else { html += '<pre><code>' + esc(code.join('\n')) + '</code></pre>'; code = null; }
+        continue;
+      }
+      if (code !== null) { code.push(raw); continue; }
+      if (!trim) { flushPara(); closeList(); continue; }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trim)) { flushPara(); closeList(); html += '<hr>'; continue; }
+      const h = trim.match(/^(#{1,4})\s+(.*)$/);
+      if (h) { flushPara(); closeList(); html += '<h4 class="up-h l' + h[1].length + '">' + inlineMd(h[2]) + '</h4>'; continue; }
+      const ul = line.match(/^(\s*)[-*+]\s+(.*)$/);
+      if (ul) {
+        flushPara();
+        if (list !== 'ul') { closeList(); html += '<ul class="up-list">'; list = 'ul'; }
+        const sub = ul[1].length >= 2 ? ' class="sub"' : '';
+        html += '<li' + sub + '>' + inlineMd(ul[2]) + '</li>';
+        continue;
+      }
+      const ol = line.match(/^(\s*)\d+[.)]\s+(.*)$/);
+      if (ol) {
+        flushPara();
+        if (list !== 'ol') { closeList(); html += '<ol class="up-list">'; list = 'ol'; }
+        html += '<li>' + inlineMd(ol[2]) + '</li>';
+        continue;
+      }
+      closeList();
+      para.push(trim);
+    }
+    if (code !== null) html += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
+    flushPara(); closeList();
+    return html || '<p class="upempty">Разработчик не приложил описание изменений — просто стало лучше.</p>';
+  }
+  function renderUpdateCard() {
+    const info = S.update.info;
+    if (!info || !info.available) { $('upCard').hidden = true; return; }
+    const stat = S.update.status || {};
+    const busy = !!stat.active;
+    const errPhase = stat.phase === 'error';
+    $('upTitle').textContent = 'Доступна версия v' + info.latest;
+    const bits = ['v' + info.current + ' → v' + info.latest];
+    const size = fmtBytes(info.asset_size); if (size) bits.push(size);
+    if (info.published_at) bits.push(info.published_at);
+    $('upMeta').textContent = bits.join(' · ');
+    $('upTag').textContent = info.tag || ('v' + info.latest);
+    if (S.update.notesVersion !== info.latest) {
+      S.update.notesVersion = info.latest;
+      $('upNotes').innerHTML = renderReleaseNotes(info.notes);
+      $('upNotes').scrollTop = 0;
+    }
+    const errBox = $('upErr'), prog = $('upProg'), acts = $('upActs'), go = $('upGo');
+    if (busy) {
+      errBox.hidden = true; acts.hidden = true; prog.hidden = false;
+      const phase = stat.phase || 'downloading';
+      const total = stat.total || info.asset_size || 0;
+      const dl = stat.downloaded || 0;
+      let pct = Math.round((stat.progress || 0) * 100);
+      if (phase === 'verifying' || phase === 'installing') pct = 100;
+      $('upProgPct').textContent = pct + '%';
+      $('upProgLabel').textContent = phase === 'downloading' ? 'Скачиваю обновление' : phase === 'verifying' ? 'Проверяю SHA-256' : 'Устанавливаю';
+      $('upBarFill').style.width = Math.max(2, Math.min(100, pct)) + '%';
+      let msg = stat.message || '';
+      if (phase === 'downloading' && total > 0) msg = fmtBytes(dl) + ' из ' + fmtBytes(total) + ' · ' + (info.asset_name || 'установщик');
+      $('upProgMsg').textContent = msg;
+      $('upHint').textContent = phase === 'installing'
+        ? 'Приложение сейчас закроется. После установки оно автоматически откроется уже новой версии — настройки, библиотека и моменты останутся на месте.'
+        : 'Не закрывай приложение и не выключай интернет. После загрузки установщик проверит SHA-256 и запустится сам.';
+      $('upClose').title = phase === 'installing' ? 'Закрыть уведомление' : 'Скрыть уведомление (обновление продолжится)';
+    } else {
+      prog.hidden = true; acts.hidden = false;
+      $('upHint').textContent = 'Скачаю установщик с GitHub, проверю SHA-256 и тихо установлю. Приложение закроется и откроется уже новой версии.';
+      $('upClose').title = 'Позже (Esc)';
+      if (errPhase) {
+        errBox.hidden = false; errBox.textContent = stat.error || 'Не удалось скачать обновление.';
+      } else { errBox.hidden = true; errBox.textContent = ''; }
+      const ready = !!(info.asset_url && info.checksum_url);
+      go.disabled = !ready;
+      $('upGoTxt').textContent = errPhase ? 'Повторить' : 'Обновить';
+      if (!ready) {
+        errBox.hidden = false;
+        errBox.textContent = !info.asset_url
+          ? 'В релизе нет установщика HAYLAYTCS-Setup.exe — обновление недоступно.'
+          : 'В релизе нет SHA256SUMS.txt — обновление отменено из соображений безопасности.';
+      }
+    }
+  }
+  function renderUpdateUi() {
+    const st = S.status || {};
+    const info = S.update.info;
+    const stat = S.update.status;
+    const has = !!(info && info.available);
+    const busy = !!(stat && stat.active);
+    const checking = !!S.update.checkBusy;
+    $('upCur').textContent = 'v' + (st.version || '0.16.0');
+    $('upArr').hidden = !has;
+    if (has) $('upNew').textContent = 'v' + info.latest;
+    $('upDot').hidden = !has;
+    $('upBox').classList.toggle('has', has);
+    $('upBox').classList.toggle('checking', checking && !busy);
+    $('upBox').classList.toggle('busy', busy);
+    const act = $('upAct');
+    if (checking && !busy) { act.disabled = true; $('upActTxt').textContent = 'Проверяю…'; }
+    else if (busy) {
+      act.disabled = true;
+      const phase = stat.phase || 'downloading';
+      const pct = Math.round((stat.progress || 0) * 100);
+      $('upActTxt').textContent = phase === 'downloading' ? 'Загрузка ' + pct + '%' : phase === 'verifying' ? 'Проверка…' : 'Установка…';
+    } else { act.disabled = false; $('upActTxt').textContent = has ? 'Обновить' : 'Проверить обновления'; }
+    if (has) renderUpdateCard(); else $('upCard').hidden = true;
+  }
+  function openUpdateCard() {
+    const info = S.update.info;
+    if (!info || !info.available) return;
+    $('upCard').hidden = false;
+    renderUpdateCard();
+  }
+  function closeUpdateCard() {
+    $('upCard').hidden = true;
+    const info = S.update.info;
+    if (info && info.available) {
+      S.update.dismissed = info.latest;
+      try { localStorage.setItem('hltc.upDismissed', info.latest); } catch (e) { /* ignore */ }
+    }
+  }
+  async function checkForUpdates(manual) {
+    if (S.update.checkBusy || (S.update.status && S.update.status.active)) return;
+    S.update.checkBusy = true;
+    renderUpdateUi();
+    try {
+      const info = await invoke('check_update');
+      S.update.info = info || null;
+      S.update.checkBusy = false;
+      if (info && info.available) {
+        renderUpdateUi();
+        if (manual || S.update.dismissed !== info.latest) openUpdateCard();
+        if (manual) toast('Доступно обновление v' + info.latest + ' — нажми «Обновить»');
+      } else {
+        renderUpdateUi();
+        if (manual) {
+          const cur = (S.status && S.status.version) || (info && info.current) || '';
+          toast('У тебя последняя версия' + (cur ? ' v' + cur : ''));
+        }
+      }
+    } catch (e) {
+      S.update.checkBusy = false;
+      renderUpdateUi();
+      if (manual) toast('Не удалось проверить обновления: ' + cleanErr(e), true);
+    }
+  }
+  function stopUpdatePolling() {
+    if (S.update.pollTimer) { clearInterval(S.update.pollTimer); S.update.pollTimer = null; }
+  }
+  function applyUpdateStatus(stat) {
+    S.update.status = stat || null;
+    renderUpdateUi();
+    if (stat && stat.active) startUpdatePolling();
+    else {
+      stopUpdatePolling();
+      if (stat && stat.phase === 'error') {
+        openUpdateCard();
+        toast(stat.error || 'Не удалось обновить', true);
+      }
+    }
+  }
+  function startUpdatePolling() {
+    if (S.update.pollTimer) return;
+    S.update.pollTimer = setInterval(async () => {
+      try {
+        const st = await invoke('get_update_status');
+        if (!st || !st.active) {
+          stopUpdatePolling();
+          S.update.status = st || null;
+          renderUpdateUi();
+          if (st && st.phase === 'error') {
+            openUpdateCard();
+            toast(st.error || 'Не удалось обновить', true);
+          }
+        } else {
+          S.update.status = st;
+          renderUpdateUi();
+        }
+      } catch (e) {
+        stopUpdatePolling();
+      }
+    }, 280);
+  }
+  async function startUpdate() {
+    const info = S.update.info;
+    if (!info || !info.available) { checkForUpdates(true); return; }
+    if (S.update.status && S.update.status.active) { openUpdateCard(); return; }
+    if (S.job && S.job.state === 'running') { toast('Идёт нарезка — обновись после её окончания', true); return; }
+    if (S.step === 'busy') { toast('Сначала дождись окончания анализа демки', true); return; }
+    openUpdateCard();
+    $('upGo').disabled = true;
+    try {
+      await invoke('start_update');
+      const st = await invoke('get_update_status');
+      applyUpdateStatus(st);
+    } catch (e) {
+      $('upGo').disabled = false;
+      toast('Не удалось запустить обновление: ' + cleanErr(e), true);
+    }
+  }
+  function setupUpdate() {
+    try { S.update.dismissed = localStorage.getItem('hltc.upDismissed') || ''; } catch (e) { /* ignore */ }
+    $('upVer').addEventListener('click', () => {
+      const st = S.update.status;
+      if (S.update.checkBusy || (st && st.active)) { openUpdateCard(); return; }
+      if (S.update.info && S.update.info.available) openUpdateCard();
+      else checkForUpdates(true);
+    });
+    $('upAct').addEventListener('click', () => {
+      const st = S.update.status;
+      if (st && st.active) { openUpdateCard(); return; }
+      if (S.update.info && S.update.info.available) startUpdate();
+      else checkForUpdates(true);
+    });
+    $('upClose').addEventListener('click', closeUpdateCard);
+    $('upLater').addEventListener('click', closeUpdateCard);
+    $('upGo').addEventListener('click', startUpdate);
+    renderUpdateUi();
+  }
+
   /* ---------------- rail / nav ---------------- */
   function onRailStep(k) {
     if (S.step === 'busy') { toast('Анализирую демку — секунду…'); return; }
@@ -1896,7 +2148,7 @@
   });
 
   // тестовый хук для автотестов интерфейса
-  window.__hltcTest = { analyzePath, state: S, invoke, showStep, showView, resetAll, openMoments, openMatchInSetup, libraryItems, startSingleCut, cutClipInfo, loadMoments, loadLibrary, openOutDirModal, openSettingsModal, closeSettingsModal };
+  window.__hltcTest = { analyzePath, state: S, invoke, showStep, showView, resetAll, openMoments, openMatchInSetup, libraryItems, startSingleCut, cutClipInfo, loadMoments, loadLibrary, openOutDirModal, openSettingsModal, closeSettingsModal, checkForUpdates, startUpdate, openUpdateCard, closeUpdateCard, renderReleaseNotes };
 
   boot();
 })();

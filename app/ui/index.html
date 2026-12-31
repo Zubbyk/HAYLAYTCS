@@ -36,9 +36,17 @@
 </aside>
 
 <div class="stage">
-  <div class="tickerbar" aria-hidden="true">
-    <span class="lk">ARENA</span>
-    <div class="tk" id="tk"></div>
+  <div class="tickerbar">
+    <span class="lk" aria-hidden="true">ARENA</span>
+    <div class="tk-wrap" aria-hidden="true"><div class="tk" id="tk"></div></div>
+    <div class="upbox" id="upBox">
+      <span class="updot" id="upDot" hidden></span>
+      <button class="upver" id="upVer" type="button" title="Версия и обновления">
+        <b id="upCur">v0.16.0</b>
+        <span class="uparr" id="upArr" hidden>→ <em id="upNew"></em></span>
+      </button>
+      <button class="upact" id="upAct" type="button"><span id="upActTxt">Проверить обновления</span></button>
+    </div>
   </div>
 
   <div class="wrap">
@@ -371,6 +379,40 @@
       <button class="btn ghost" id="scCancel" type="button">Отмена</button>
       <button class="btn skew" id="scGo" type="button"><span id="scGoTxt">Нарезать</span></button>
     </div>
+  </div>
+</div>
+
+<!-- ================= UPDATE NOTIFICATION ================= -->
+<div class="upcard" id="upCard" hidden role="dialog" aria-modal="false" aria-labelledby="upTitle" aria-live="polite">
+  <div class="upcard-top">
+    <div class="upic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+    </div>
+    <div class="upwho">
+      <span class="upkick">Обновление HAYLAYTCS</span>
+      <b id="upTitle">Доступна новая версия</b>
+      <span class="upmeta" id="upMeta"></span>
+    </div>
+    <button class="upclose" id="upClose" type="button" title="Позже (Esc)" aria-label="Закрыть">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="upbody">
+    <div class="upsec"><span>Что нового</span><em id="upTag"></em></div>
+    <div class="upnotes" id="upNotes"></div>
+  </div>
+  <div class="upfoot">
+    <div class="uperr" id="upErr" hidden></div>
+    <div class="upprog" id="upProg" hidden>
+      <div class="upprog-top"><span id="upProgLabel">Скачиваю обновление…</span><b id="upProgPct">0%</b></div>
+      <div class="upbar"><i id="upBarFill"></i></div>
+      <div class="upProgMsg" id="upProgMsg"></div>
+    </div>
+    <div class="upacts" id="upActs">
+      <button class="btn ghost" id="upLater" type="button">Позже</button>
+      <button class="btn skew upgo" id="upGo" type="button"><span id="upGoTxt">Обновить</span></button>
+    </div>
+    <div class="uphint" id="upHint">Скачаю установщик с GitHub, проверю SHA-256 и тихо установлю. Приложение закроется и откроется уже новой версии.</div>
   </div>
 </div>
 

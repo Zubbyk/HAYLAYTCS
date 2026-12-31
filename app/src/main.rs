@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
 use haylaytcs::model::*;
-use haylaytcs::{analyze, demo, killfeed, library, moments, paths, pipeline, record};
+use haylaytcs::{analyze, demo, killfeed, library, moments, paths, pipeline, record, updater};
 
 #[derive(Default)]
 struct AppState {
@@ -207,6 +207,9 @@ fn set_accel_settings(gpu_encode: bool, overlap_encode: bool, parallel_pov: bool
 
 #[tauri::command]
 fn analyze_demo(state: State<AppState>, path: String) -> Result<Value, String> {
+    if updater::is_active() {
+        return Err("Скачивается обновление — дождись установки или перезапусти приложение".into());
+    }
     let t0 = Instant::now();
     let src = PathBuf::from(&path);
     let name = demo::copy_safe(&src)?;
@@ -258,6 +261,9 @@ fn start_job(
     killfeed: Option<bool>,
     faceit: Option<std::collections::HashMap<String, killfeed::FaceitEntry>>,
 ) -> Result<Value, String> {
+    if updater::is_active() {
+        return Err("Скачивается обновление — дождись установки или перезапусти приложение".into());
+    }
     let (name, mut analysis, src_path) = {
         let ups = state.uploads.lock().unwrap();
         let Some(u) = ups.get(&upload_id) else {
@@ -809,6 +815,25 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn check_update() -> Result<updater::UpdateInfo, String> {
+    updater::check_and_store()
+}
+
+#[tauri::command]
+fn start_update(app: AppHandle, state: State<AppState>) -> Result<Value, String> {
+    if *state.running.lock().unwrap() {
+        return Err("Идёт нарезка — дождись её окончания, потом обновись".into());
+    }
+    updater::start_install(app)?;
+    Ok(json!({"ok": true, "status": updater::status()}))
+}
+
+#[tauri::command]
+fn get_update_status() -> Value {
+    json!(updater::status())
+}
+
 // ------------------------------ CLI mode ------------------------------
 
 fn run_cli(args: &[String]) {
@@ -918,7 +943,10 @@ fn main() {
             reveal_clip,
             restart_unelevated,
             open_folder,
-            quit_app
+            quit_app,
+            check_update,
+            start_update,
+            get_update_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running HAYLAYTCS");

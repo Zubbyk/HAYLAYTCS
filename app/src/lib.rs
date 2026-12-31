@@ -10,3 +10,4 @@ pub mod paths;
 pub mod pipeline;
 pub mod record;
 pub mod silent;
+pub mod updater;
