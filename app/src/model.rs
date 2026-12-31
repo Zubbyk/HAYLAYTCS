@@ -154,6 +154,12 @@ pub struct ClipResult {
     pub pov2_file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pov2_player: Option<String>,
+    /// Раскладка 2 POV-дуэли: `arena_glass` — E · Arena Glass (новые клипы); у старых отсутствует.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duel_layout: Option<String>,
+    /// Секунда, с которой в 2 POV-дуэли показывается «УБИТ» (для оверлея при развороте POV 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duel_dead_at: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

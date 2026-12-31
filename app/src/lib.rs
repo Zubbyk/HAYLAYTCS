@@ -1,5 +1,6 @@
 pub mod analyze;
 pub mod demo;
+pub mod duel_render;
 pub mod library;
 pub mod fx;
 pub mod killfeed;

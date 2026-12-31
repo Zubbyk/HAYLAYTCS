@@ -556,7 +556,8 @@ fn get_moments() -> Value {
                     json!({
                         "slug": m.slug, "file": f, "path": fp.to_string_lossy(),
                         "size_mb": size_mb, "duration": c.duration, "is_2pov": is_2pov,
-                        "player": c.player, "pov1_file": c.pov1_file, "pov2_file": c.pov2_file, "pov2_player": c.pov2_player
+                        "player": c.player, "pov1_file": c.pov1_file, "pov2_file": c.pov2_file, "pov2_player": c.pov2_player,
+                        "duel_layout": c.duel_layout, "duel_dead_at": c.duel_dead_at
                     })
                 });
             }

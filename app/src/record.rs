@@ -12,7 +12,7 @@ use crate::paths;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-fn hidden(cmd: &mut Command) -> &mut Command {
+pub(crate) fn hidden(cmd: &mut Command) -> &mut Command {
     // CREATE_NO_WINDOW + в щадящем режиме BELOW_NORMAL_PRIORITY_CLASS (0x4000)
     let mut flags = CREATE_NO_WINDOW;
     if paths::low_impact_active() {
@@ -65,7 +65,7 @@ pub fn quality_video_args(key: &str) -> Vec<&'static str> {
 }
 
 /// Аудио: для HQ-пресетов 192k вместо 128k.
-fn audio_args(key: &str) -> [&'static str; 4] {
+pub(crate) fn audio_args(key: &str) -> [&'static str; 4] {
     let bitrate = match normalize_quality(key) {
         "hevc18" | "hevc20_10" | "h264_17" => "192k",
         _ => "128k",
@@ -187,7 +187,7 @@ fn cpu_video_args(key: &str) -> Vec<String> {
 
 /// Варианты кодирования: [GPU (если включён и доступен), CPU x265/x264].
 /// При ошибке GPU-попытки кодирование автоматически повторяется на CPU.
-fn video_attempts(key: &str) -> Vec<Vec<String>> {
+pub(crate) fn video_attempts(key: &str) -> Vec<Vec<String>> {
     let cpu = cpu_video_args(key);
     if paths::accel_settings().gpu_encode {
         if let Some(gpu) = gpu_video_args(key) {
@@ -224,7 +224,7 @@ fn tasklist_pids(image: &str) -> HashSet<u32> {
     pids
 }
 
-fn ffprobe_duration(ffprobe: &Path, file: &Path) -> Option<f64> {
+pub(crate) fn ffprobe_duration(ffprobe: &Path, file: &Path) -> Option<f64> {
     let mut cmd = Command::new(ffprobe);
     cmd.args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(file);
     hidden(&mut cmd);
@@ -598,11 +598,12 @@ fn encode_clip(
         }
     }
     if !flashes.is_empty() {
-        // полупрозрачная вспышка: 3 короткие фазы затухания; золотая на хедшотах/мультикилах, белая на обычных килах
+        // полупрозрачная БЕЛАЯ вспышка (как highlight в демо 2 POV): 3 короткие фазы затухания;
+        // на хедшотах/мультикилах чуть ярче. Жёлтой/золотой подсветки нет.
         let mut chain: Vec<String> = Vec::new();
         for k in &flashes {
             let strong = k.headshot || k.index >= 2;
-            let color = if strong { "0xffdf8a" } else { "white" };
+            let color = "white";
             let phases: [(f64, f64, f64); 3] = if strong {
                 [(-0.02, 0.08, 0.42), (0.06, 0.09, 0.24), (0.15, 0.12, 0.10)]
             } else {
@@ -1011,6 +1012,8 @@ pub fn encode_pending_sessions(
                     pov1_file: None,
                     pov2_file: None,
                     pov2_player: None,
+                    duel_layout: None,
+                    duel_dead_at: None,
                 });
             } else {
                 results.push(ClipResult {
@@ -1030,6 +1033,8 @@ pub fn encode_pending_sessions(
                     pov1_file: None,
                     pov2_file: None,
                     pov2_player: None,
+                    duel_layout: None,
+                    duel_dead_at: None,
                 });
             }
             *done_weight.lock().unwrap() += enc_sec.get(&h.id).copied().unwrap_or(1.0);
@@ -1167,14 +1172,6 @@ pub struct PovSlot {
     pub end: Option<f64>,
     /// Секунда смерти этого игрока (для плашки «УБИТ» у последнего).
     pub death: Option<f64>,
-}
-
-/// Плашка в правой части дуэли: имя, подпись и момент, до которого она видна.
-#[derive(Clone, Debug)]
-pub struct DuelLabel {
-    pub name: String,
-    pub sub: String,
-    pub until: Option<f64>,
 }
 
 /// Все жертвы килов хайлайта в хронологическом порядке (для FUNNY DEATH — убийца).
@@ -1451,145 +1448,16 @@ pub fn compose_pov_sequence(
     Err(format!("POV-последовательность не собралась: {}", last_err))
 }
 
-/// Склейка 2 POV: два 16:9 POV рядом на холсте 1920×1080 с плашками в стиле ARENA.
-/// opp_file — уже готовый правый POV-поток (compose_pov_sequence): с переключением жертв
-/// и заморозкой после смерти последней. last_death — секунда смерти последней жертвы:
-/// с неё на правой панели появляется плашка «УБИТ / POV противника завершён».
-/// right_labels — динамические плашки справа (имя/подпись меняются при переключении).
-#[allow(clippy::too_many_arguments)]
+
+/// E · Arena Glass: 2 POV дуэль 1920×1080. Тонкая обёртка над `duel_render::render_duel`.
 pub fn make_duel(
     main_file: &Path,
     opp_file: &Path,
     out_file: &Path,
     quality: &str,
-    name_left: &str,
-    sub_left: &str,
-    right_labels: &[DuelLabel],
-    last_death: Option<f64>,
-    top_label: &str,
-    bottom_label: &str,
+    spec: &crate::duel_render::DuelSpec,
 ) -> Result<Option<f64>, String> {
-    let ffmpeg = paths::ffmpeg_exe();
-    let ffprobe = paths::ffprobe_exe();
-    let Some(parent) = out_file.parent() else { return Err("нет папки для дуэли".into()); };
-    let tmp = parent.join(format!("_duel_{}", uuid_like()));
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("Не создать {}: {}", tmp.display(), e))?;
-    // шрифт с кириллицей кладём рядом (чтобы не возиться с экранированием путей в drawtext)
-    let mut font_ok = false;
-    for cand in [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeuib.ttf", r"C:\Windows\Fonts\arial.ttf"] {
-        let p = Path::new(cand);
-        if p.exists() && std::fs::copy(p, tmp.join("fontbold.ttf")).is_ok() {
-            font_ok = true;
-            break;
-        }
-    }
-    let run = (|| -> Result<Option<f64>, String> {
-        if !font_ok {
-            return Err("не найден шрифт для плашек".into());
-        }
-        let texts: [(&str, &str); 7] = [
-            ("t_top.txt", top_label),
-            ("t_name1.txt", name_left),
-            ("t_sub1.txt", sub_left),
-            ("t_bot.txt", bottom_label),
-            ("t_brand.txt", "HAYLAYTCS · ARENA"),
-            ("t_killed.txt", "УБИТ"),
-            ("t_killed2.txt", "POV противника завершён"),
-        ];
-        for (f, v) in texts {
-            std::fs::write(tmp.join(f), v).map_err(|e| format!("Не записать {}: {}", f, e))?;
-        }
-        let dt = |name: &str, size: u32, color: &str, x: &str, y: &str| -> String {
-            format!("drawtext=fontfile=fontbold.ttf:textfile={}:expansion=none:fontsize={}:fontcolor={}:x={}:y={}", name, size, color, x, y)
-        };
-        let overlay_on = last_death.filter(|t| t.is_finite() && *t > 0.3);
-        let kill_overlay = match overlay_on {
-            Some(t) => {
-                let t3 = format!("{:.3}", t);
-                format!(
-                    ",drawbox=x=960:y=270:w=960:h=540:color=black@0.58:t=fill:enable='gte(t,{t3})',\
-                     drawtext=fontfile=fontbold.ttf:textfile=t_killed.txt:expansion=none:fontsize=64:fontcolor=0xff5c5c:x=960+(960-text_w)/2:y=270+(540-text_h)/2-18:enable='gte(t,{t3})',\
-                     drawtext=fontfile=fontbold.ttf:textfile=t_killed2.txt:expansion=none:fontsize=26:fontcolor=0xf1f5f8:x=960+(960-text_w)/2:y=270+(540-text_h)/2+58:enable='gte(t,{t3})'"
-                )
-            }
-            None => String::new(),
-        };
-        // динамические плашки справа: имя и подпись текущей жертвы
-        let labels: Vec<DuelLabel> = if right_labels.is_empty() {
-            vec![DuelLabel { name: "Противник".into(), sub: String::new(), until: None }]
-        } else {
-            right_labels.to_vec()
-        };
-        let mut right_header = String::new();
-        let mut start = 0.0f64;
-        for (i, lab) in labels.iter().enumerate() {
-            std::fs::write(tmp.join(format!("t_name2_{}.txt", i)), &lab.name).map_err(|e| format!("Не записать имя {}: {}", i, e))?;
-            std::fs::write(tmp.join(format!("t_sub2_{}.txt", i)), &lab.sub).map_err(|e| format!("Не записать подпись {}: {}", i, e))?;
-            let en = match lab.until {
-                Some(u) if start > 0.001 => format!(":enable='gte(t,{:.3})*lt(t,{:.3})'", start, u),
-                Some(u) => format!(":enable='lt(t,{:.3})'", u),
-                None if start > 0.001 => format!(":enable='gte(t,{:.3})'", start),
-                None => String::new(),
-            };
-            right_header.push_str(&format!(
-                ",drawtext=fontfile=fontbold.ttf:textfile=t_name2_{}.txt:expansion=none:fontsize=64:fontcolor=0xff5c5c:x=988:y=108{}",
-                i, en
-            ));
-            right_header.push_str(&format!(
-                ",drawtext=fontfile=fontbold.ttf:textfile=t_sub2_{}.txt:expansion=none:fontsize=28:fontcolor=0x93a1b0:x=988:y=190{}",
-                i, en
-            ));
-            if let Some(u) = lab.until {
-                start = u;
-            }
-        }
-        let dt_top = dt("t_top.txt", 28, "0xf1f5f8", "(w-text_w)/2", "36");
-        let dt_name1 = dt("t_name1.txt", 64, "0xc9ff2f", "28", "108");
-        let dt_sub1 = dt("t_sub1.txt", 28, "0x93a1b0", "28", "190");
-        let dt_bot = dt("t_bot.txt", 36, "0xf1f5f8", "(w-text_w)/2", "844");
-        let dt_brand = dt("t_brand.txt", 22, "0xc9ff2f", "(w-text_w)/2", "914");
-        let fc = format!(
-            "[0:v]scale=960:540:flags=lanczos,pad=960:1080:0:270:color=0x0b0e13[a];\
-             [1:v]scale=960:540:flags=lanczos,pad=960:1080:0:270:color=0x0b0e13[b];\
-             [a][b]hstack=inputs=2[base];\
-             [base]drawbox=x=0:y=264:w=960:h=6:color=0xc9ff2f@1:t=fill,\
-             drawbox=x=960:y=264:w=960:h=6:color=0xff5c5c@1:t=fill,\
-             drawbox=x=0:y=810:w=960:h=6:color=0xc9ff2f@1:t=fill,\
-             drawbox=x=960:y=810:w=960:h=6:color=0xff5c5c@1:t=fill,{dt_top},{dt_name1},{dt_sub1}{right_header},{dt_bot},{dt_brand}{kill_overlay}[outv]",
-        );
-        let attempts = video_attempts(quality);
-        let mut last_err = String::new();
-        for vargs in &attempts {
-            let mut cmd = Command::new(&ffmpeg);
-            cmd.current_dir(&tmp);
-            cmd.args(["-y", "-v", "error", "-i"]);
-            cmd.arg(main_file);
-            cmd.arg("-i").arg(opp_file);
-            cmd.args(["-filter_complex", &fc, "-map", "[outv]", "-map", "0:a:0?"]);
-            if !vargs.iter().any(|a| a == "-pix_fmt") {
-                cmd.args(["-pix_fmt", "yuv420p"]);
-            }
-            for a in vargs {
-                cmd.arg(a);
-            }
-            for a in audio_args(quality) {
-                cmd.arg(a);
-            }
-            cmd.arg("-shortest");
-            cmd.args(["-movflags", "+faststart"]).arg(out_file);
-            hidden(&mut cmd);
-            let out = cmd.output().map_err(|e| format!("ffmpeg: {}", e))?;
-            if out.status.success() && out_file.exists() && out_file.metadata().map(|m| m.len()).unwrap_or(0) >= 1000 {
-                return Ok(ffprobe_duration(&ffprobe, out_file));
-            }
-            let err = String::from_utf8_lossy(&out.stderr);
-            last_err = err.chars().take(400).collect();
-            let _ = std::fs::remove_file(out_file);
-        }
-        Err(last_err)
-    })();
-    let _ = std::fs::remove_dir_all(&tmp);
-    run
+    crate::duel_render::render_duel(main_file, opp_file, out_file, quality, spec)
 }
 
 #[cfg(test)]
@@ -1968,14 +1836,30 @@ mod pov_sequence_tests {
         let (r, g, b) = pixel_at(&ffmpeg, &right, 5.5);
         assert!(r > 160 && g > 160 && b < 100, "t=5.5 expected frozen yellow, got {r},{g},{b}");
 
-        let labels = vec![
-            DuelLabel { name: "V1".into(), sub: "POV противника · жертва 1-го кила".into(), until: Some(2.0) },
-            DuelLabel { name: "V2".into(), sub: "POV противника · жертва 2-го кила".into(), until: Some(4.0) },
-            DuelLabel { name: "V3".into(), sub: "POV противника · жертва 3-го кила".into(), until: None },
+        let sides = vec![
+            crate::duel_render::DuelSide { name: "V1".into(), sub: "жертва 1-го кила".into(), until: Some(2.0), level: Some(7), elo: Some(1510.0) },
+            crate::duel_render::DuelSide { name: "V2".into(), sub: "жертва 2-го кила".into(), until: Some(4.0), level: Some(5), elo: Some(1074.0) },
+            crate::duel_render::DuelSide { name: "V3".into(), sub: "жертва 3-го кила".into(), until: None, level: Some(6), elo: Some(1204.0) },
         ];
         let duel = dir.join("duel.mp4");
-        let d2 = make_duel(&main, &right, &duel, "h264", "MainPlayer", "POV игрока", &labels, Some(5.1), "TOP · DE_TEST · ROUND 17", "de_test · 2 POV")
-            .expect("make_duel");
+        let spec = crate::duel_render::DuelSpec {
+            map: "de_test".into(),
+            round: 17,
+            kind: "3K".into(),
+            player: "MainPlayer".into(),
+            player_level: Some(10),
+            player_elo: Some(2092.0),
+            right: sides,
+            timeline: vec![
+                crate::duel_render::DuelKill { victim: "V1".into(), tag: "HS".into(), time: 2.0 },
+                crate::duel_render::DuelKill { victim: "V2".into(), tag: String::new(), time: 4.0 },
+                crate::duel_render::DuelKill { victim: "V3".into(), tag: String::new(), time: 5.1 },
+            ],
+            last_death: Some(5.1),
+            clutch: 0,
+            duration: 6.0,
+        };
+        let d2 = make_duel(&main, &right, &duel, "h264", &spec).expect("make_duel");
         assert!(duel.exists() && duel.metadata().unwrap().len() > 3000);
         let ddur = d2.unwrap_or(0.0);
         assert!((ddur - 6.0).abs() < 0.4, "duel duration {ddur}");
@@ -2045,12 +1929,27 @@ mod quality_preset_tests {
         compose_pov_sequence(&[(&a, &s0), (&b, &s1)], &right, 2.0, "hevc20_10", None).expect("compose 10bit");
         let pv = probe_v(&right);
         assert!(pv.contains("hevc") && pv.contains("yuv420p10le"), "pov2 probe: {pv}");
-        let labels = vec![
-            DuelLabel { name: "V1".into(), sub: "POV противника · жертва 1-го кила".into(), until: Some(1.0) },
-            DuelLabel { name: "V2".into(), sub: "POV противника · жертва 2-го кила".into(), until: None },
-        ];
+        let spec = crate::duel_render::DuelSpec {
+            map: "de_test".into(),
+            round: 7,
+            kind: "2K".into(),
+            player: "Main".into(),
+            player_level: Some(10),
+            player_elo: Some(2092.0),
+            right: vec![
+                crate::duel_render::DuelSide { name: "V1".into(), sub: "жертва 1-го кила".into(), until: Some(1.0), level: Some(7), elo: Some(1510.0) },
+                crate::duel_render::DuelSide { name: "V2".into(), sub: "жертва 2-го кила".into(), until: None, level: Some(5), elo: Some(1074.0) },
+            ],
+            timeline: vec![
+                crate::duel_render::DuelKill { victim: "V1".into(), tag: "HS".into(), time: 1.0 },
+                crate::duel_render::DuelKill { victim: "V2".into(), tag: String::new(), time: 1.9 },
+            ],
+            last_death: Some(1.9),
+            clutch: 0,
+            duration: 2.0,
+        };
         let duel = dir.join("duel.mp4");
-        make_duel(&main, &right, &duel, "hevc20_10", "Main", "POV игрока", &labels, Some(1.9), "TOP", "BOT").expect("duel 10bit");
+        make_duel(&main, &right, &duel, "hevc20_10", &spec).expect("duel 10bit");
         let dv = probe_v(&duel);
         assert!(dv.contains("hevc") && dv.contains("yuv420p10le"), "duel probe: {dv}");
         let _ = std::fs::remove_dir_all(&dir);

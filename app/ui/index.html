@@ -263,14 +263,8 @@
       <div><span class="kb" id="cmKind">3K</span><b id="cmTitle"></b><span id="cmSub"></span></div>
       <button class="pmclose" id="cmClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
-    <div class="povbar" id="cmPovBar" hidden>
-      <span class="povlbl">POV:</span>
-      <button class="povbtn" type="button" data-pov="both"><kbd>1</kbd><span>Оба POV</span></button>
-      <button class="povbtn" type="button" data-pov="pov1"><kbd>2</kbd><span id="cmPov1Name">Игрок</span></button>
-      <button class="povbtn" type="button" data-pov="pov2"><kbd>3</kbd><span id="cmPov2Name">Противник</span></button>
-      <span class="povhint">переключение: 1 / 2 / 3</span>
-    </div>
-    <video id="cmVideo" controls playsinline preload="metadata"></video>
+    <div class="cm-pov-note" id="cmPovNote" hidden></div>
+    <div class="pov-stage" id="cmStage"><video id="cmVideo" controls playsinline preload="metadata"></video></div>
     <div class="cm-foot"><button class="btn ghost" id="cmFolder" type="button">Открыть папку матча</button></div>
   </div>
 </div>

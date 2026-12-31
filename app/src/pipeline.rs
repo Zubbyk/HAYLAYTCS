@@ -460,7 +460,6 @@ pub fn run_cut_job(
         if !clone_results.is_empty() {
             let clone_by_id: std::collections::HashMap<&str, &ClipResult> = clone_results.iter().map(|r| (r.id.as_str(), r)).collect();
             let mut manifest = read_manifest(&out_dir);
-            let map_up = analysis.meta.map.to_uppercase();
             let duel_total = pov_slots_map.len().max(1) as f64;
             let mut done_duels = 0usize;
             for r in results.iter_mut() {
@@ -507,30 +506,46 @@ pub fn run_cut_job(
                     let duel_abs = out_dir.join(&rel_duel);
                     let pov2_dest = out_dir.join(&pov2_rel);
                     let kru = kind_ru(&h.kind);
-                    let main_sub = if h.kind == "FUNNY" { "POV жертвы" } else { "POV игрока" };
                     let n_clips = clips.len();
-                    let labels: Vec<crate::record::DuelLabel> = clips
+                    let right: Vec<crate::duel_render::DuelSide> = clips
                         .iter()
                         .enumerate()
                         .map(|(i, (_, slot))| {
                             let sub = if h.kind == "FUNNY" {
-                                "POV противника · убийца".to_string()
+                                "убийца".to_string()
                             } else if n_clips > 1 {
-                                format!("POV противника · жертва {}-го кила", slot.kill_no)
+                                format!("жертва {}-го кила", slot.kill_no)
                             } else if h.kills.len() > 1 {
-                                "POV противника · жертва последнего кила".to_string()
+                                "жертва последнего кила".to_string()
                             } else {
-                                "POV противника · жертва кила".to_string()
+                                "жертва кила".to_string()
                             };
-                            crate::record::DuelLabel {
+                            let (level, elo) = crate::duel_render::faceit_stats(&kf.faceit, &slot.player.steamid);
+                            crate::duel_render::DuelSide {
                                 name: slot.player.name.clone(),
                                 sub,
                                 until: if i + 1 == n_clips { None } else { slot.end },
+                                level,
+                                elo,
                             }
                         })
                         .collect();
                     let last_slot = &clips.last().unwrap().1;
                     let last_death = if last_slot.end.is_some() { last_slot.death } else { None };
+                    let (player_level, player_elo) = crate::duel_render::faceit_stats(&kf.faceit, &h.steamid);
+                    let spec = crate::duel_render::DuelSpec {
+                        map: analysis.meta.map.clone(),
+                        round: h.round,
+                        kind: h.kind.clone(),
+                        player: h.player.clone(),
+                        player_level,
+                        player_elo,
+                        right,
+                        timeline: crate::duel_render::timeline_kills(h),
+                        last_death,
+                        clutch: h.clutch,
+                        duration: main_duration,
+                    };
                     // временные клипы жертв записаны с локальным временем от 0 до длительности окна:
                     // для склейки обрезаем каждый до (end - start), а метки/заморозка остаются в общем таймлайне
                     let norm_slots: Vec<crate::record::PovSlot> = clips
@@ -549,10 +564,8 @@ pub fn run_cut_job(
                         .zip(norm_slots.iter())
                         .map(|((p, _), ns)| (p.as_path(), ns))
                         .collect();
-                    let top = format!("2 POV  ·  {}  ·  РАУНД {}  ·  {}", map_up, h.round, kru);
-                    let bot = format!("{}  ·  раунд {}  ·  {}  ·  2 POV", analysis.meta.map, h.round, kru);
                     let duel_res = match crate::record::compose_pov_sequence(&inputs_ref, &pov2_dest, main_duration, q, Some((h, &kf))) {
-                        Ok(()) => crate::record::make_duel(&main_abs, &pov2_dest, &duel_abs, q, &h.player, main_sub, &labels, last_death, &top, &bot),
+                        Ok(()) => crate::record::make_duel(&main_abs, &pov2_dest, &duel_abs, q, &spec),
                         Err(e) => Err(e),
                     };
                     match duel_res {
@@ -563,6 +576,8 @@ pub fn run_cut_job(
                             }
                             r.size_mb = round1(std::fs::metadata(&duel_abs).map(|m| m.len() as f64 / 1048576.0).unwrap_or(0.0));
                             r.pov1_file = Some(main_rel_orig.clone());
+                            r.duel_layout = Some("arena_glass".to_string());
+                            r.duel_dead_at = last_death;
                             if pov2_dest.is_file() {
                                 r.pov2_file = Some(pov2_rel);
                                 r.pov2_player = Some(if n_clips > 1 { "жертвы по килам".to_string() } else { clips[0].1.player.name.clone() });
@@ -670,6 +685,8 @@ mod recut_cleanup_tests {
             pov1_file: pov1.map(|s| s.to_string()),
             pov2_file: pov2.map(|s| s.to_string()),
             pov2_player: None,
+            duel_layout: None,
+            duel_dead_at: None,
         }
     }
 

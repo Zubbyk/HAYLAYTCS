@@ -53,7 +53,7 @@ const SHADOW_PAD: f32 = 12.0;
 /// Суперсэмплинг: всё рисуется в 3× и уменьшается box-фильтром 3×3.
 const SS: f32 = 3.0;
 
-const ONEST_BOLD: &[u8] = include_bytes!("../assets/killfeed/onest-bold.ttf");
+pub(crate) const ONEST_BOLD: &[u8] = include_bytes!("../assets/killfeed/onest-bold.ttf");
 const ICON_HS: &[u8] = include_bytes!("../assets/killfeed/hs.png");
 const ICON_SMOKE: &[u8] = include_bytes!("../assets/killfeed/smoke.png");
 const ICON_WB: &[u8] = include_bytes!("../assets/killfeed/wb.png");
@@ -74,7 +74,7 @@ fn png_chunk(out: &mut Vec<u8>, typ: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc.sum().to_be_bytes());
 }
 
-fn write_png_rgba(path: &Path, w: u32, h: u32, pixels: &[u8]) -> Result<(), String> {
+pub(crate) fn write_png_rgba(path: &Path, w: u32, h: u32, pixels: &[u8]) -> Result<(), String> {
     use flate2::write::ZlibEncoder;
     use flate2::Compression;
     let mut raw = Vec::with_capacity((w as usize * 4 + 1) * h as usize);
@@ -99,10 +99,10 @@ fn write_png_rgba(path: &Path, w: u32, h: u32, pixels: &[u8]) -> Result<(), Stri
 }
 
 #[derive(Clone)]
-struct RgbaImage {
-    w: usize,
-    h: usize,
-    px: Vec<u8>,
+pub(crate) struct RgbaImage {
+    pub(crate) w: usize,
+    pub(crate) h: usize,
+    pub(crate) px: Vec<u8>,
 }
 
 fn be_u32(b: &[u8], off: usize) -> u32 {
@@ -124,7 +124,7 @@ fn paeth(a: i32, b: i32, c: i32) -> i32 {
 }
 
 /// Минимальный декодер PNG (8-bit RGBA, non-interlaced) для встроенных иконок модификаторов.
-fn decode_png_rgba(bytes: &[u8]) -> Result<RgbaImage, String> {
+pub(crate) fn decode_png_rgba(bytes: &[u8]) -> Result<RgbaImage, String> {
     if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
         return Err("не PNG".into());
     }
