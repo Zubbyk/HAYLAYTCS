@@ -3,6 +3,7 @@ pub mod demo;
 pub mod library;
 pub mod fx;
 pub mod killfeed;
+pub mod killfeed_render;
 pub mod model;
 pub mod moments;
 pub mod paths;
