@@ -1,6 +1,6 @@
 [package]
 name = "haylaytcs"
-version = "0.17.3"
+version = "0.17.4"
 edition = "2021"
 description = "HAYLAYTCS — машина хайлайтов из демок CS2/FACEIT"
 publish = false

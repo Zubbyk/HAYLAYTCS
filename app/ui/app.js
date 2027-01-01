@@ -31,12 +31,20 @@
   const ICON_VOL = '<svg viewBox="0 0 24 24" class="ic-line"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9.2a4 4 0 0 1 0 5.6M18.4 6.7a7.5 7.5 0 0 1 0 10.6"/></svg>';
   const ICON_MUTE = '<svg viewBox="0 0 24 24" class="ic-line"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m16.4 9.6 5 4.8m0-4.8-5 4.8"/></svg>';
   const ICON_FS = '<svg viewBox="0 0 24 24" class="ic-line ic-enter"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><svg viewBox="0 0 24 24" class="ic-line ic-exit"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></svg>';
-  // координаты POV-окон на видео 16:9 (в процентах); у E-раскладки окна не заходят на колонку VS,
-  // а скругление повторяет радиус рамки 29px (3.266% / 5.731% от размера окна)
+  // Координаты POV-окон на видео 16:9 (в процентах) — точно по рамкам E · Arena Glass:
+  // окна 900×506 в (12, 246) и (1008, 246) на 1920×1080, радиус 29 px (3.2222% / 5.7312%).
+  // clip-path вырезает только полосу за колонкой VS (шестиугольник 902..1018 × 340..658),
+  // чтобы обводка не залезала на неё и совпадала с рамкой, которая в видео тоже уходит под колонку.
   const POV_LAYOUTS = {
     arena_glass: {
-      pov1: { left: 0.625, top: 22.7778, width: 46.25, height: 46.8519, radius: '3.266% / 5.731%' },
-      pov2: { left: 53.125, top: 22.7778, width: 46.25, height: 46.8519, radius: '3.266% / 5.731%' }
+      pov1: {
+        left: 0.625, top: 22.7778, width: 46.875, height: 46.8519, radius: '3.2222% / 5.7312%',
+        clip: 'polygon(0 0, 100% 0, 100% 22.175%, 98.8889% 22.925%, 98.8889% 77.075%, 100% 77.824%, 100% 100%, 0 100%)'
+      },
+      pov2: {
+        left: 52.5, top: 22.7778, width: 46.875, height: 46.8519, radius: '3.2222% / 5.7312%',
+        clip: 'polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 77.824%, 1.1111% 77.075%, 1.1111% 22.925%, 0 22.175%)'
+      }
     },
     legacy: {
       pov1: { left: 0, top: 25, width: 50, height: 50, radius: '0' },
@@ -846,6 +854,7 @@
         b.style.width = r.width + '%';
         b.style.height = r.height + '%';
         b.style.borderRadius = r.radius || '0';
+        b.style.clipPath = r.clip || '';
         const nm = side === 'pov1' ? (cfg.pov1Name || 'игрок') : (cfg.pov2Name || 'противник');
         b.setAttribute('aria-label', (side === 'pov1' ? 'Развернуть POV игрока: ' : 'Развернуть POV противника: ') + nm);
         b.title = (side === 'pov1' ? 'POV 1 · ' : 'POV 2 · ') + nm + ' — развернуть на весь экран';

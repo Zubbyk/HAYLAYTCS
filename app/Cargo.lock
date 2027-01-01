@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "haylaytcs"
-version = "0.17.3"
+version = "0.17.4"
 dependencies = [
  "ab_glyph",
  "anyhow",

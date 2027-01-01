@@ -2,7 +2,7 @@
    Графит + лайм/циан, угловатые срезы, левый рейл шагов, бегущая строка, ON AIR. */
 :root{
   --bg:#0a0c10; --panel:#11151b; --panel2:#161b22; --ink:#f1f5f8; --mut:#93a1b0; --dim:#66727f;
-  --lime:#c9ff2f; --cyan:#2be7ff; --red:#ff5c5c; --amber:#ffb62e; --violet:#9d7bff; --mint:#7cf0a0; --pink:#ff9ac6;
+  --lime:#c9ff2f; --cyan:#2be7ff; --coral:#ff5c5c; --red:#ff5c5c; --amber:#ffb62e; --violet:#9d7bff; --mint:#7cf0a0; --pink:#ff9ac6;
   --line:rgba(255,255,255,.085); --line2:rgba(255,255,255,.17);
 }
 *{box-sizing:border-box}
