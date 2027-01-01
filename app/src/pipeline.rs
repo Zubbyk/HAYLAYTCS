@@ -505,7 +505,6 @@ pub fn run_cut_job(
                     };
                     let duel_abs = out_dir.join(&rel_duel);
                     let pov2_dest = out_dir.join(&pov2_rel);
-                    let kru = kind_ru(&h.kind);
                     let n_clips = clips.len();
                     let right: Vec<crate::duel_render::DuelSide> = clips
                         .iter()

@@ -157,7 +157,7 @@ pub fn score_chip(h: &Highlight) -> String {
                 return x.to_string();
             }
         }
-        return "FUNNY".to_string();
+        return String::new();
     }
     let mut kills: Vec<&Kill> = h.kills.iter().collect();
     kills.sort_by_key(|k| k.tick);
@@ -185,7 +185,7 @@ pub fn score_chip(h: &Highlight) -> String {
             "IN-AIR" => Some("AIR"),
             "OPENING KILL" => Some("OPENING"),
             "ROUND-WINNING KILL" => Some("WINNING"),
-            "DEFUSE" => Some("DEFUSE"),
+            "PLANTED" => Some("PLANTED"),
             _ => None,
         };
         if let Some(x) = m {
@@ -1923,10 +1923,20 @@ mod tests {
         assert_eq!(score_chip(&sample_highlight("OPENING", 0, &["OPENING KILL", "WALLBANG"])), "HS + WB");
         // R30 4K с клатчем: CLUTCH 1v3 (приоритетнее тегов кила)
         assert_eq!(score_chip(&sample_highlight("4K", 3, &["CLUTCH 1v3", "OPENING KILL"])), "CLUTCH 1v3");
-        // FUNNY: тег особенности смерти
+        // FUNNY: тег особенности смерти; без него — без третьего чипа (тип «FUNNY» уже есть)
         let mut f = sample_highlight("FUNNY", 0, &["FUNNY DEATH", "THROUGH SMOKE"]);
         f.kills.clear();
         assert_eq!(score_chip(&f), "SMOKE");
+        f.tags = vec!["FUNNY DEATH".into()];
+        assert_eq!(score_chip(&f), "");
+        // DEFUSE: без клатча не дублирует тип «DEFUSE» — только PLANTED, если был заклад
+        let mut d = sample_highlight("DEFUSE", 0, &["DEFUSE", "PLANTED"]);
+        d.kills.clear();
+        assert_eq!(score_chip(&d), "PLANTED");
+        d.tags = vec!["DEFUSE".into()];
+        assert_eq!(score_chip(&d), "");
+        d.clutch = 2;
+        assert_eq!(score_chip(&d), "CLUTCH 1v2");
     }
 
     #[test]
@@ -1984,12 +1994,12 @@ mod tests {
         assert!(px(4, sb.h - 2)[3] > 200, "bottom-left corner is opaque");
         // верхняя линия: слева лайм, справа коралл
         let l = px(10, 1);
-        let r = px(sb.w as usize - 10, 1);
+        let r = px(sb.w - 10, 1);
         assert!(l[0] > 170 && l[1] > 220 && l[2] < 120, "left top line lime, got {:?}", l);
         assert!(r[0] > 200 && r[1] < 150 && r[2] < 150, "right top line coral, got {:?}", r);
         // зелёный чип типа (lime) присутствует в правой секции
         let y = (SB_H / 2.0) as usize + 10;
-        let lime_px = (900..sb.w as usize).filter(|&x| {
+        let lime_px = (900..sb.w).filter(|&x| {
             let p = px(x, y);
             p[3] > 240 && p[0] > 180 && p[1] > 240 && p[2] < 90
         }).count();
